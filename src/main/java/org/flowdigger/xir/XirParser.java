@@ -19,6 +19,15 @@ import java.util.Set;
  * Parses bracket-based S-expression format into SAX events.
  */
 public final class XirParser {
+    /** Input syntax mode. */
+    public enum SyntaxMode {
+        /** Strict XIR 1 document and XDM syntax. */
+        XIR1,
+        /** Original XIR 0 parser and synthetic SAX bridge. */
+        XIR0
+    }
+
+    private final SyntaxMode syntaxMode;
     static final String INTERNAL_XDM_URI = "urn:org.flowdigger.xml:xdm";
     static final String INTERNAL_XDM_PREFIX = "xdm";
     private static final String XDM_MAP_HEAD = "xdm:map";
@@ -38,6 +47,15 @@ public final class XirParser {
      * Creates parser for bracket-based S-expression syntax.
      */
     public XirParser() {
+        this(SyntaxMode.XIR1);
+    }
+
+    /**
+     * Creates a parser using the requested syntax mode.
+     * @param syntaxMode XIR 1 or XIR 0 syntax
+     */
+    public XirParser(SyntaxMode syntaxMode) {
+        this.syntaxMode = java.util.Objects.requireNonNull(syntaxMode, "syntaxMode");
     }
 
     /**
@@ -63,6 +81,21 @@ public final class XirParser {
      * @throws SAXException if SAX handler fails while consuming events
      */
     public void parse(Reader reader, ContentHandler handler, LexicalHandler lexical) throws IOException, SAXException {
+        parse(reader, handler, lexical, null);
+    }
+
+    void parse(Reader reader, ContentHandler handler, LexicalHandler lexical, String systemId) throws IOException, SAXException {
+        if (syntaxMode == SyntaxMode.XIR1) {
+            try {
+                new Xir1Parser().parse(reader, new XirSaxReceiver(handler, lexical), systemId);
+            } catch (IOException e) {
+                if (e.getCause() instanceof SAXException saxException) {
+                    throw saxException;
+                }
+                throw e;
+            }
+            return;
+        }
         StringBuilder source = new StringBuilder();
         char[] buffer = new char[4096];
         int read;
@@ -875,4 +908,3 @@ public final class XirParser {
         }
     }
 }
-

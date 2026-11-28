@@ -18,6 +18,7 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.CodingErrorAction;
 
 /**
  * XMLReader facade over {@link XirParser}.
@@ -31,7 +32,8 @@ public final class XirReader implements XMLReader {
     private static final String PROPERTY_LEXICAL_HANDLER = "http://xml.org/sax/properties/lexical-handler";
     private static final String PROPERTY_DECLARATION_HANDLER = "http://xml.org/sax/properties/declaration-handler";
 
-    private final XirParser parser = new XirParser();
+    private final XirParser parser;
+    private final XirParser.SyntaxMode mode;
 
     private ContentHandler contentHandler = new DefaultHandler();
     private DTDHandler dtdHandler;
@@ -44,6 +46,16 @@ public final class XirReader implements XMLReader {
      * Creates XMLReader facade for S-expression input.
      */
     public XirReader() {
+        this(XirParser.SyntaxMode.XIR1);
+    }
+
+    /**
+     * Creates a reader using the requested XIR syntax mode.
+     * @param mode XIR 1 or XIR 0 syntax
+     */
+    public XirReader(XirParser.SyntaxMode mode) {
+        this.mode = mode;
+        parser = new XirParser(mode);
     }
 
     @Override
@@ -155,7 +167,7 @@ public final class XirReader implements XMLReader {
     public void parse(InputSource input) throws IOException, SAXException {
         try (Reader reader = openReader(input)) {
             LexicalHandler lexical = lexicalHandler instanceof LexicalHandler value ? value : null;
-            parser.parse(reader, contentHandler, lexical);
+            parser.parse(reader, contentHandler, lexical, input.getSystemId());
         }
     }
 
@@ -168,8 +180,12 @@ public final class XirReader implements XMLReader {
         if (input.getCharacterStream() != null) {
             return input.getCharacterStream();
         }
+        if (mode == XirParser.SyntaxMode.XIR1 && input.getEncoding() != null
+            && !input.getEncoding().equalsIgnoreCase("UTF-8")) {
+            throw new IOException("Only UTF-8 XIR byte streams are supported");
+        }
         if (input.getByteStream() != null) {
-            return new InputStreamReader(input.getByteStream(), StandardCharsets.UTF_8);
+            return utf8Reader(input.getByteStream());
         }
 
         String systemId = input.getSystemId();
@@ -178,8 +194,15 @@ public final class XirReader implements XMLReader {
         }
         URI uri = URI.create(systemId);
         InputStream stream = uri.toURL().openStream();
-        return new InputStreamReader(stream, StandardCharsets.UTF_8);
+        return utf8Reader(stream);
+    }
+
+    private Reader utf8Reader(InputStream stream) {
+        if (mode == XirParser.SyntaxMode.XIR0) {
+            return new InputStreamReader(stream, StandardCharsets.UTF_8);
+        }
+        return new InputStreamReader(stream, StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT));
     }
 }
-
-

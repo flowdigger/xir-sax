@@ -27,7 +27,7 @@ public class XirFormatTest {
             """;
 
         RecordingHandler handler = new RecordingHandler();
-        new XirParser().parse(new StringReader(input), handler, handler);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), handler, handler);
 
         Assert.assertTrue(handler.events.contains("spm:m=http://www.w3.org/1998/Math/MathML"));
         Assert.assertTrue(handler.events.contains("start:m:math:id=b1,version=1.0"));
@@ -47,8 +47,8 @@ public class XirFormatTest {
             """;
 
         StringWriter writer = new StringWriter();
-        XirSerializer serializer = new XirSerializer(writer, org.flowdigger.xir.XirSerializer.OutputFormat.COMPACT);
-        new XirParser().parse(new StringReader(input), serializer, serializer);
+        XirSerializer serializer = new XirSerializer(writer, XirSerializer.OutputFormat.COMPACT, XirSerializer.SyntaxMode.XIR0);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), serializer, serializer);
 
         String output = writer.toString();
         Assert.assertTrue(output.contains("{id \"b1\" version \"1.0\"}"));
@@ -59,7 +59,7 @@ public class XirFormatTest {
     public void rejectsLegacyAtAttributeSyntax() {
         String input = "(book (@id \"b1\") (title \"XML\"))";
         IOException error = Assert.assertThrows(IOException.class,
-            () -> new XirParser().parse(new StringReader(input), new DefaultHandler()));
+            () -> new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), new DefaultHandler()));
         Assert.assertNotNull(error.getMessage());
     }
 
@@ -78,7 +78,7 @@ public class XirFormatTest {
             """;
 
         RecordingHandler handler = new RecordingHandler();
-        new XirParser().parse(new StringReader(input), handler, handler);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), handler, handler);
 
         Assert.assertTrue(handler.events.contains("comment:lead comment"));
         Assert.assertTrue(handler.events.contains("spm:m=urn:math"));
@@ -100,8 +100,8 @@ public class XirFormatTest {
             """;
 
         StringWriter writer = new StringWriter();
-        XirSerializer serializer = new XirSerializer(writer, org.flowdigger.xir.XirSerializer.OutputFormat.COMPACT);
-        new XirParser().parse(new StringReader(input), serializer, serializer);
+        XirSerializer serializer = new XirSerializer(writer, XirSerializer.OutputFormat.COMPACT, XirSerializer.SyntaxMode.XIR0);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), serializer, serializer);
 
         String output = writer.toString();
         Assert.assertTrue(output.contains("{data"));
@@ -115,7 +115,7 @@ public class XirFormatTest {
     public void supportsBareSequenceBlockAsNode() throws Exception {
         String input = "(book [\"A\" \"B\"])";
         RecordingHandler handler = new RecordingHandler();
-        new XirParser().parse(new StringReader(input), handler);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), handler);
         Assert.assertTrue(handler.events.stream().anyMatch(event -> event.startsWith("start:xdm:array")));
     }
 
@@ -123,7 +123,7 @@ public class XirFormatTest {
     public void supportsTopLevelSequenceBlockAsNode() throws Exception {
         String input = "[\"A\" \"B\"]";
         RecordingHandler handler = new RecordingHandler();
-        new XirParser().parse(new StringReader(input), handler);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), handler);
         Assert.assertTrue(handler.events.stream().anyMatch(event -> event.startsWith("start:xdm:array")));
     }
 
@@ -140,9 +140,9 @@ public class XirFormatTest {
         XirSerializer serializer = new XirSerializer(
             writer,
             org.flowdigger.xir.XirSerializer.OutputFormat.COMPACT,
-            org.flowdigger.xir.XirSerializer.SyntaxMode.CANONICAL
+            org.flowdigger.xir.XirSerializer.SyntaxMode.XIR0
         );
-        new XirParser().parse(new StringReader(input), serializer, serializer);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), serializer, serializer);
 
         String output = writer.toString();
         Assert.assertTrue(output.contains("(! \"lead comment\")"));
@@ -159,16 +159,16 @@ public class XirFormatTest {
             """;
 
         RecordingHandler handler = new RecordingHandler();
-        new XirParser().parse(new StringReader(input), handler, handler);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), handler, handler);
         Assert.assertTrue(handler.events.stream().anyMatch(event -> event.startsWith("start:xdm:xml-decl:version=1.0,encoding=UTF-8")));
 
         StringWriter writer = new StringWriter();
         XirSerializer serializer = new XirSerializer(
             writer,
             org.flowdigger.xir.XirSerializer.OutputFormat.COMPACT,
-            org.flowdigger.xir.XirSerializer.SyntaxMode.CANONICAL
+            org.flowdigger.xir.XirSerializer.SyntaxMode.XIR0
         );
-        new XirParser().parse(new StringReader(input), serializer, serializer);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), serializer, serializer);
 
         String output = writer.toString();
         Assert.assertTrue(output.contains("{version \"1.0\" encoding \"UTF-8\"}"));
@@ -178,7 +178,7 @@ public class XirFormatTest {
     public void rejectsMapWithMissingValue() {
         String input = "(book { id })";
         IOException error = Assert.assertThrows(IOException.class,
-            () -> new XirParser().parse(new StringReader(input), new DefaultHandler()));
+            () -> new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), new DefaultHandler()));
         Assert.assertTrue(error.getMessage().contains("Unexpected end of input") || error.getMessage().contains("Value token missing"));
     }
 
@@ -186,7 +186,7 @@ public class XirFormatTest {
     public void rejectsArrayWithMissingClosingBracket() {
         String input = "(book (xdm:array [\"A\" \"B\"))";
         IOException error = Assert.assertThrows(IOException.class,
-            () -> new XirParser().parse(new StringReader(input), new DefaultHandler()));
+            () -> new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), new DefaultHandler()));
         Assert.assertTrue(error.getMessage().contains("Unexpected end of input while parsing array")
             || error.getMessage().contains("Expected ')'")
             || error.getMessage().contains("Value token missing"));
@@ -196,7 +196,7 @@ public class XirFormatTest {
     public void rejectsTypedAtomicWithoutValue() {
         String input = "(book (xs:boolean))";
         IOException error = Assert.assertThrows(IOException.class,
-            () -> new XirParser().parse(new StringReader(input), new DefaultHandler()));
+            () -> new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), new DefaultHandler()));
         Assert.assertTrue(error.getMessage().contains("Typed atomic value missing") || error.getMessage().contains("Unexpected end of input"));
     }
 
@@ -204,7 +204,7 @@ public class XirFormatTest {
     public void rejectsPiMapWithNonAtomicValue() {
         String input = "(?xml-stylesheet { href { nested \"x\" } })";
         IOException error = Assert.assertThrows(IOException.class,
-            () -> new XirParser().parse(new StringReader(input), new DefaultHandler()));
+            () -> new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), new DefaultHandler()));
         Assert.assertTrue(error.getMessage().contains("must be atomic"));
     }
 
@@ -213,7 +213,7 @@ public class XirFormatTest {
         String input = "{ key \"value\" }";
         RecordingHandler handler = new RecordingHandler();
         try {
-            new XirParser().parse(new StringReader(input), handler);
+            new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), handler);
         } catch (Exception ex) {
             Assert.fail("Top-level map should be supported: " + ex.getMessage());
         }
@@ -224,7 +224,7 @@ public class XirFormatTest {
     public void rejectsXdmMapWithoutAssociativePayload() {
         String input = "(xdm:map \"oops\")";
         IOException error = Assert.assertThrows(IOException.class,
-            () -> new XirParser().parse(new StringReader(input), new DefaultHandler()));
+            () -> new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), new DefaultHandler()));
         Assert.assertTrue(error.getMessage().contains("xdm:map requires associative payload block"));
     }
 
@@ -232,7 +232,7 @@ public class XirFormatTest {
     public void rejectsAssociativeBlockAfterStructuredChildren() {
         String input = "(book (title \"x\") { id \"b1\" })";
         IOException error = Assert.assertThrows(IOException.class,
-            () -> new XirParser().parse(new StringReader(input), new DefaultHandler()));
+            () -> new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), new DefaultHandler()));
         Assert.assertTrue(error.getMessage().contains("allowed only before child nodes"));
     }
 
@@ -248,8 +248,8 @@ public class XirFormatTest {
               })
             """;
         StringWriter writer = new StringWriter();
-        XirSerializer serializer = new XirSerializer(writer, XirSerializer.OutputFormat.COMPACT);
-        new XirParser().parse(new StringReader(input), serializer, serializer);
+        XirSerializer serializer = new XirSerializer(writer, XirSerializer.OutputFormat.COMPACT, XirSerializer.SyntaxMode.XIR0);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), serializer, serializer);
         String output = writer.toString();
         Assert.assertTrue(output.contains("(element {} {name Jurgen fullName \"Jurgen S. Hildebrand\" age 42 hasBike true})"));
     }
@@ -258,8 +258,8 @@ public class XirFormatTest {
     public void supportsExplicitEmptyAssociativeDisambiguationBeforeArrayChild() throws Exception {
         String input = "(element {} [\"A\" \"B\"])";
         StringWriter writer = new StringWriter();
-        XirSerializer serializer = new XirSerializer(writer, XirSerializer.OutputFormat.COMPACT);
-        new XirParser().parse(new StringReader(input), serializer, serializer);
+        XirSerializer serializer = new XirSerializer(writer, XirSerializer.OutputFormat.COMPACT, XirSerializer.SyntaxMode.XIR0);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), serializer, serializer);
         String output = writer.toString();
         Assert.assertTrue(output.contains("(element [A B])"));
     }
@@ -272,8 +272,8 @@ public class XirFormatTest {
               (xdm:array [XSLT XPath Schematron Java "Common Lisp"]))
             """;
         StringWriter writer = new StringWriter();
-        XirSerializer serializer = new XirSerializer(writer, XirSerializer.OutputFormat.BEAUTIFIED);
-        new XirParser().parse(new StringReader(input), serializer, serializer);
+        XirSerializer serializer = new XirSerializer(writer, XirSerializer.OutputFormat.BEAUTIFIED, XirSerializer.SyntaxMode.XIR0);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), serializer, serializer);
         String output = writer.toString();
         Assert.assertTrue(output.contains("{"));
         Assert.assertTrue(output.contains("name Jurgen"));
@@ -287,7 +287,7 @@ public class XirFormatTest {
     public void rejectsNestedMapWithoutAssociativePayloadAfterStructuredChildren() {
         String input = "(book (child) (xdm:map \"oops\"))";
         IOException error = Assert.assertThrows(IOException.class,
-            () -> new XirParser().parse(new StringReader(input), new DefaultHandler()));
+            () -> new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), new DefaultHandler()));
         Assert.assertTrue(error.getMessage().contains("xdm:map") || error.getMessage().contains("allowed only before"));
     }
 
@@ -297,7 +297,7 @@ public class XirFormatTest {
             (xdm:map { name Jurgen age 42 })
             """;
         RecordingHandler handler = new RecordingHandler();
-        new XirParser().parse(new StringReader(input), handler, handler);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), handler, handler);
         Assert.assertTrue(handler.events.stream().anyMatch(event -> event.startsWith("start:xdm:map")));
         Assert.assertTrue(handler.events.stream().anyMatch(event -> event.contains("name")));
     }
@@ -313,7 +313,7 @@ public class XirFormatTest {
                 ]))
             """;
         RecordingHandler handler = new RecordingHandler();
-        new XirParser().parse(new StringReader(input), handler, handler);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), handler, handler);
         Assert.assertTrue(handler.events.stream().anyMatch(event -> event.startsWith("start:xdm:array")));
         Assert.assertTrue(handler.events.stream().filter(event -> event.startsWith("start:xdm:map")).count() >= 2);
     }

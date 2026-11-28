@@ -13,7 +13,9 @@
 [![Java](https://img.shields.io/badge/java-21+-green.svg)](https://www.oracle.com/java/)
 [![Gradle](https://img.shields.io/badge/gradle-9.5+-blue.svg)](https://gradle.org/)
 
-SAX parser, serializer, XMLReader for bracket-based XML/XDM S-expression format.
+Streaming XIR parser, event API, canonical emitter, and SAX adapters. XIR 1
+and XIR Events 1 are draft specifications; this implementation targets their
+document and core XDM sequence profiles.
 
 ## Position in XIR spine
 
@@ -33,43 +35,79 @@ Next repository in reading path: [xir-g4](https://github.com/flowdigger/xir-g4).
 org.flowdigger:xir-sax:<version>
 ```
 
-## Namespace
-
-- Java package: `org.flowdigger.xir`
-- Internal XDM bridge namespace URI: `urn:org.flowdigger.xml:xdm`
-- Internal XDM bridge prefix: `xdm`
-
 ## Included APIs
 
-- `XirParser` - parses S-expression input into SAX events
-- `XirSerializer` - renders SAX events as canonical or legacy S-expression
-- `XirReader` - `XMLReader` facade over parser
+- `Xir1Parser` reads XIR 1 incrementally and emits SAX-independent `XirReceiver`
+  events. `XirEventValidator` checks event nesting and namespaces.
+- `Xir1Emitter` writes canonical XIR 1 events. Select `XirProfile.DOCUMENT`
+  or `XirProfile.XDM` before writing.
+- `XirParser` and `XirReader` parse XIR 1 into SAX by default.
+  `XirSerializer` serializes SAX documents to XIR 1 by default.
+- `XirSaxReceiver` and `XirSaxEmitter` bridge XIR Events and SAX.
 
-## Canonical syntax excerpt
+## XIR 1 syntax
 
-- `()` nodes
-- `{}` associative structures
-- `[]` sequences
-- `.` document head
-- `?` processing instruction head
-- `!` comment head
+```xir
+(book xmlns:m=urn:math id=b1
+  (m:title "XML"))
+```
 
-Examples:
+Document Profile has an implicit document node. Use `(?xdm)` for a sequence:
 
-- `(book (title "XML"))`
-- `(book { id "b1" xmlns:m "urn:math" } (m:title "XML"))`
-- `(. { version "1.0" encoding "UTF-8" } (book))`
-- `{ name John age 42 }`
-- `[ A B C ]`
-- `(xs:boolean true)`
+```xir
+(?xdm)
+{source=A targets=[B C]}
+(book id=b1)
+```
 
-Notes:
+Maps and arrays are XIR values, not XML elements. The SAX adapter rejects
+values and sequences that cannot be represented as a single XML document;
+use the native event API for those values.
 
-- Bare `{...}` and `[...]` are canonical map/sequence values.
-- Legacy `(xdm:map ...)` / `(xdm:array ...)` input is still accepted by parser for compatibility.
-- To disambiguate element with first child map, use explicit empty attrs block: `(element {} { key value })`.
-- XML in `http://www.w3.org/2005/xpath-functions` (`map`, `array`, `list`, `string`, `number`, `boolean`) is recognized in SAX serialization path.
-- `XirSerializer` autotyping mode defaults to strict-string and supports optional promote mode.
+## Parse and emit events
+
+```java
+try (Reader input = Files.newBufferedReader(Path.of("input.xir"));
+     Writer output = Files.newBufferedWriter(Path.of("output.xir"))) {
+    XirReceiver emitter = new Xir1Emitter(output, XirProfile.DOCUMENT);
+    new Xir1Parser().parse(input, emitter);
+}
+```
+
+For XDM sequence output, choose `XirProfile.XDM` instead. The caller owns
+the streams. The emitter validates event ordering and rejects values that
+the XIR 1 core syntax cannot express, including array members containing
+multiple items.
+
+## Migrating from XIR 0
+
+Default syntax changed: XIR 1 uses direct `name=value` attributes, omits the
+document wrapper in Document Profile, and treats PI data as a string. Existing
+XIR 0 callers can opt in to the previous parser and serializer behavior:
+
+```java
+XirParser parser = new XirParser(XirParser.SyntaxMode.XIR0);
+XirReader reader = new XirReader(XirParser.SyntaxMode.XIR0);
+XirSerializer serializer = new XirSerializer(
+    writer, XirSerializer.OutputFormat.COMPACT, XirSerializer.SyntaxMode.XIR0);
+```
+
+The XIR 0 parser retains its synthetic `xdm:*` SAX bridge. It is not used by
+the XIR 1 path. `XirSerializer.SyntaxMode.LEGACY` retains the older serializer
+format. XIR 1 does not infer scalar types from lexical values.
+
+## Current limits
+
+- The drafts leave Unicode name grammar and some token boundaries open. This
+  implementation accepts ASCII XML-style names and requires escaping or quoting
+  structural delimiters. Structured attribute values are rejected.
+- Reader byte streams use UTF-8; XIR declarations with other encodings are
+  rejected. XIR 1 string escapes quote the next character literally: `\n`
+  represents `n`, not a newline.
+- XIR 1 core uses string atomics and lexical string map keys. Typed atomics,
+  arbitrary XDM member sequences, and an s9api adapter are not implemented.
+- Comments reach SAX consumers when a `LexicalHandler` is supplied. XML entity
+  spelling and CDATA boundaries are not preserved.
 
 ## Run tests
 
@@ -109,7 +147,7 @@ Required Java version: **21+**
 - `codeql.yml` runs GitHub CodeQL static analysis
 - `dependency-check.yml` runs OWASP Dependency-Check and uploads reports
 - `spotbugs-security.yml` runs SpotBugs + FindSecBugs and uploads report
-- `release.yml` publishes signed artifacts using Sonatype Central Publisher API
+- `release.yml` calls shared reusable workflow for Maven Central publication
 - `dependabot.yml` enables weekly updates for Gradle and GitHub Actions
 
 ## License
