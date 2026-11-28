@@ -1,0 +1,105 @@
+package org.flowdigger.xir;
+
+import org.junit.Test;
+
+import java.io.IOException;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+public class Xir1EmitterTest {
+    private List<String> events(String input) throws Exception {
+        List<String> events = new ArrayList<>();
+        XirReceiver receiver = (XirReceiver) Proxy.newProxyInstance(XirReceiver.class.getClassLoader(),
+            new Class<?>[] { XirReceiver.class }, (proxy, method, args) -> {
+                events.add(method.getName() + (args == null ? "" : Arrays.toString(args)));
+                return null;
+            });
+        new Xir1Parser().parse(new StringReader(input), receiver);
+        return events;
+    }
+
+    @Test
+    public void roundTripsDocumentAndXdmValues() throws Exception {
+        for (String input : List.of("(root id=A \" \" (child x) (?pi \"x=1 y=2\"))",
+            "(?xdm) {source=A targets=[B C]} (. (root))")) {
+            StringWriter output = new StringWriter();
+            XirProfile profile = input.startsWith("(?xdm)") ? XirProfile.XDM : XirProfile.DOCUMENT;
+            new Xir1Parser().parse(new StringReader(input), new Xir1Emitter(output, profile));
+            assertEquals(events(input), events(output.toString()));
+            if (profile == XirProfile.DOCUMENT) {
+                assertFalse(output.toString().startsWith("(."));
+            }
+        }
+    }
+
+    @Test
+    public void rejectsUnsupportedMemberSequences() throws Exception {
+        XirReceiver out = new Xir1Emitter(new StringWriter(), XirProfile.XDM);
+        out.startSequence();
+        out.startArray();
+        out.startArrayMember();
+        out.atomic("A");
+        assertThrows(IOException.class, () -> out.atomic("B"));
+    }
+
+    @Test
+    public void emitsEmptyXdmSequence() throws Exception {
+        StringWriter writer = new StringWriter();
+        XirReceiver out = new Xir1Emitter(writer, XirProfile.XDM);
+        out.startSequence();
+        out.endSequence();
+        assertEquals("(?xdm)", writer.toString());
+        assertTrue(events(writer.toString()).contains("endSequence"));
+    }
+
+    @Test
+    public void sortsNamespaceBindingsAndRejectsUnboundNames() throws Exception {
+        StringWriter writer = new StringWriter();
+        XirReceiver out = new Xir1Emitter(writer, XirProfile.DOCUMENT);
+        out.startSequence();
+        out.startDocument();
+        out.startElement(new XirName("urn:z", "root", "z"));
+        out.namespace("z", "urn:z");
+        out.namespace("a", "urn:a");
+        out.endElement();
+        out.endDocument();
+        out.endSequence();
+        assertEquals("(z:root xmlns:a=urn:a xmlns:z=urn:z)", writer.toString());
+
+        XirReceiver invalid = new Xir1Emitter(new StringWriter(), XirProfile.DOCUMENT);
+        invalid.startSequence();
+        invalid.startDocument();
+        invalid.startElement(new XirName("urn:missing", "root", "p"));
+        assertThrows(IOException.class, invalid::endElement);
+    }
+
+    @Test
+    public void roundTripsTrickyStringValues() throws Exception {
+        List<String> values = List.of("", " ", "a=b", "https://x/y?a=1&b=2", "\\n",
+            "a\\b", "a)b", "x[y]", "a\"b", "line1\nline2", "é", "a:b");
+        for (String value : values) {
+            StringWriter writer = new StringWriter();
+            XirReceiver out = new Xir1Emitter(writer, XirProfile.DOCUMENT);
+            out.startSequence();
+            out.startDocument();
+            out.startElement(new XirName("", "root", ""));
+            out.attribute(new XirName("", "value", ""), value);
+            out.text(value);
+            out.endElement();
+            out.endDocument();
+            out.endSequence();
+            List<String> parsed = events(writer.toString());
+            assertTrue(value, parsed.contains("text[" + value + "]"));
+            assertTrue(value, parsed.contains("attribute[XirName[namespaceUri=, localName=value, prefix=], " + value + "]"));
+        }
+    }
+}

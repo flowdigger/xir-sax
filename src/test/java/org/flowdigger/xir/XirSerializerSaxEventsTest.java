@@ -15,7 +15,7 @@ public class XirSerializerSaxEventsTest {
         XirSerializer serializer = new XirSerializer(
             writer,
             XirSerializer.OutputFormat.BEAUTIFIED,
-            XirSerializer.SyntaxMode.CANONICAL
+            XirSerializer.SyntaxMode.XIR0
         );
 
         serializer.setDocumentLocator(null);

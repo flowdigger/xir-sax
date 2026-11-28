@@ -23,7 +23,7 @@ public class XirReaderTest {
 
     @Test
     public void reportsSupportedAndUnsupportedFeatures() throws Exception {
-        XirReader reader = new XirReader();
+        XirReader reader = new XirReader(XirParser.SyntaxMode.XIR0);
 
         Assert.assertTrue(reader.getFeature("http://xml.org/sax/features/namespaces"));
         Assert.assertFalse(reader.getFeature("http://xml.org/sax/features/namespace-prefixes"));
@@ -35,7 +35,7 @@ public class XirReaderTest {
 
     @Test
     public void acceptsAndRejectsFeatureValues() throws Exception {
-        XirReader reader = new XirReader();
+        XirReader reader = new XirReader(XirParser.SyntaxMode.XIR0);
 
         reader.setFeature("http://xml.org/sax/features/namespaces", true);
         reader.setFeature("http://xml.org/sax/features/namespace-prefixes", false);
@@ -51,7 +51,7 @@ public class XirReaderTest {
 
     @Test
     public void storesSupportedProperties() throws Exception {
-        XirReader reader = new XirReader();
+        XirReader reader = new XirReader(XirParser.SyntaxMode.XIR0);
         LexicalHandler lexical = new RecordingHandler();
         Object declaration = new Object();
 
@@ -67,7 +67,7 @@ public class XirReaderTest {
 
     @Test
     public void keepsHandlersAndDefaultsContentHandler() {
-        XirReader reader = new XirReader();
+        XirReader reader = new XirReader(XirParser.SyntaxMode.XIR0);
 
         EntityResolver entityResolver = (publicId, systemId) -> null;
         DTDHandler dtdHandler = new DefaultHandler();
@@ -88,7 +88,7 @@ public class XirReaderTest {
     public void parsesFromCharacterByteAndSystemIdSources() throws Exception {
         String sexpr = "(. (! \"c\") (book { id \"b1\" } (title \"XML\")))";
 
-        XirReader fromChars = new XirReader();
+        XirReader fromChars = new XirReader(XirParser.SyntaxMode.XIR0);
         RecordingHandler charsHandler = new RecordingHandler();
         fromChars.setContentHandler(charsHandler);
         fromChars.setProperty("http://xml.org/sax/properties/lexical-handler", charsHandler);
@@ -96,7 +96,7 @@ public class XirReaderTest {
         Assert.assertTrue(charsHandler.sawStartBook);
         Assert.assertTrue(charsHandler.sawComment);
 
-        XirReader fromBytes = new XirReader();
+        XirReader fromBytes = new XirReader(XirParser.SyntaxMode.XIR0);
         RecordingHandler bytesHandler = new RecordingHandler();
         fromBytes.setContentHandler(bytesHandler);
         fromBytes.parse(new InputSource(new ByteArrayInputStream(sexpr.getBytes(StandardCharsets.UTF_8))));
@@ -106,7 +106,7 @@ public class XirReaderTest {
         Files.writeString(temp.toPath(), sexpr, StandardCharsets.UTF_8);
         temp.deleteOnExit();
 
-        XirReader fromSystemId = new XirReader();
+        XirReader fromSystemId = new XirReader(XirParser.SyntaxMode.XIR0);
         RecordingHandler fileHandler = new RecordingHandler();
         fromSystemId.setContentHandler(fileHandler);
         fromSystemId.parse(temp.toURI().toString());
@@ -115,7 +115,7 @@ public class XirReaderTest {
 
     @Test
     public void failsWithoutCharacterByteOrSystemId() {
-        XirReader reader = new XirReader();
+        XirReader reader = new XirReader(XirParser.SyntaxMode.XIR0);
         IOException error = Assert.assertThrows(IOException.class,
             () -> reader.parse(new InputSource()));
         Assert.assertTrue(error.getMessage().contains("requires character stream, byte stream, or systemId"));

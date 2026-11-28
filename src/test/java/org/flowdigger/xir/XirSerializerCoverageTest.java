@@ -30,7 +30,7 @@ public class XirSerializerCoverageTest {
             XirSerializer.SyntaxMode.LEGACY
         );
 
-        new XirParser().parse(new StringReader(input), serializer, serializer);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), serializer, serializer);
         String output = writer.toString();
 
         Assert.assertTrue(output.contains("[id \"b1\"]"));
@@ -45,7 +45,7 @@ public class XirSerializerCoverageTest {
         XirSerializer serializer = new XirSerializer(
             writer,
             XirSerializer.OutputFormat.BEAUTIFIED,
-            XirSerializer.SyntaxMode.CANONICAL
+            XirSerializer.SyntaxMode.XIR0
         );
 
         serializer.startDocument();
@@ -60,7 +60,7 @@ public class XirSerializerCoverageTest {
         XirSerializer serializer = new XirSerializer(
             writer,
             XirSerializer.OutputFormat.COMPACT,
-            XirSerializer.SyntaxMode.CANONICAL
+            XirSerializer.SyntaxMode.XIR0
         );
 
         serializer.startDocument();
@@ -86,7 +86,7 @@ public class XirSerializerCoverageTest {
         XirSerializer serializer = new XirSerializer(
             writer,
             XirSerializer.OutputFormat.BEAUTIFIED,
-            XirSerializer.SyntaxMode.CANONICAL,
+            XirSerializer.SyntaxMode.XIR0,
             XirSerializer.AutoTypingMode.STRICT_STRING
         );
         parseXmlToSerializer(xml, serializer);
@@ -114,7 +114,7 @@ public class XirSerializerCoverageTest {
         XirSerializer serializer = new XirSerializer(
             writer,
             XirSerializer.OutputFormat.BEAUTIFIED,
-            XirSerializer.SyntaxMode.CANONICAL
+            XirSerializer.SyntaxMode.XIR0
         );
         parseXmlToSerializer(xml, serializer);
         String output = writer.toString();
@@ -124,7 +124,7 @@ public class XirSerializerCoverageTest {
 
         String listXml = xml.replace("<array", "<list").replace("</array>", "</list>");
         StringWriter listWriter = new StringWriter();
-        parseXmlToSerializer(listXml, new XirSerializer(listWriter, XirSerializer.OutputFormat.COMPACT));
+        parseXmlToSerializer(listXml, new XirSerializer(listWriter, XirSerializer.OutputFormat.COMPACT, XirSerializer.SyntaxMode.XIR0));
         Assert.assertTrue(listWriter.toString().contains("[XSLT XPath Schematron Java \"Common Lisp\"]"));
     }
 
@@ -141,7 +141,7 @@ public class XirSerializerCoverageTest {
         XirSerializer serializer = new XirSerializer(
             writer,
             XirSerializer.OutputFormat.COMPACT,
-            XirSerializer.SyntaxMode.CANONICAL,
+            XirSerializer.SyntaxMode.XIR0,
             XirSerializer.AutoTypingMode.PROMOTE
         );
         parseXmlToSerializer(xml, serializer);
@@ -164,7 +164,7 @@ public class XirSerializerCoverageTest {
             XirSerializer.SyntaxMode.LEGACY
         );
 
-        new XirParser().parse(new StringReader(input), serializer, serializer);
+        new XirParser(XirParser.SyntaxMode.XIR0).parse(new StringReader(input), serializer, serializer);
         String output = writer.toString();
         Assert.assertTrue(output.contains("[id \"b1\"]"));
         Assert.assertTrue(output.contains("[ns \"m\" \"urn:math\"]"));
@@ -193,7 +193,7 @@ public class XirSerializerCoverageTest {
         XirSerializer serializer = new XirSerializer(
             writer,
             XirSerializer.OutputFormat.COMPACT,
-            XirSerializer.SyntaxMode.CANONICAL
+            XirSerializer.SyntaxMode.XIR0
         );
         parseXmlToSerializer(xml, serializer);
 
@@ -214,7 +214,7 @@ public class XirSerializerCoverageTest {
             </array>
             """;
         StringWriter writer = new StringWriter();
-        XirSerializer serializer = new XirSerializer(writer);
+        XirSerializer serializer = new XirSerializer(writer, XirSerializer.OutputFormat.COMPACT, XirSerializer.SyntaxMode.XIR0);
         parseXmlToSerializer(xml, serializer);
         String output = writer.toString();
         Assert.assertTrue(output.contains("[\"true\" \"42\"]"));
@@ -275,7 +275,7 @@ public class XirSerializerCoverageTest {
         XirSerializer serializer = new XirSerializer(
             writer,
             XirSerializer.OutputFormat.COMPACT,
-            XirSerializer.SyntaxMode.CANONICAL
+            XirSerializer.SyntaxMode.XIR0
         );
         parseXmlToSerializer(xml, serializer);
 

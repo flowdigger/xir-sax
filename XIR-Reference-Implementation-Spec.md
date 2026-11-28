@@ -1,4 +1,8 @@
-#XIR Reference Implementation Specification
+# XIR Reference Implementation Specification
+
+> **Legacy XIR 0 draft.** This historical document describes the former SAX
+> bridge and syntax. It is not the XIR 1 or XIR Events 1 specification and its
+> claims about full XDM fidelity do not describe the current implementation.
 
 ## Version 0.1 Draft
 ### XML/SAX ↔ Internal Model ↔XIR Serializer/Parser

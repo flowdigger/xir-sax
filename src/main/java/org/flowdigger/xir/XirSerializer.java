@@ -27,6 +27,7 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     private final OutputFormat format;
     private final SyntaxMode syntaxMode;
     private final AutoTypingMode autoTypingMode;
+    private final XirSaxEmitter xir1;
 
     /**
      * Rendering mode for serialized S-expression output.
@@ -44,7 +45,9 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     public enum SyntaxMode {
         /** Keep legacy syntax: comments as (# ...), PI as key="value" pairs, bracket blocks for attrs/namespaces. */
         LEGACY,
-        /** Emit canonical syntax: comments as (! ...), PI map form, {} associative blocks, explicit document wrapper. */
+        /** Emit the former canonical XIR 0 syntax. */
+        XIR0,
+        /** Emit canonical XIR 1 document syntax. */
         CANONICAL
     }
 
@@ -101,6 +104,11 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
         this.format = format == null ? OutputFormat.COMPACT : format;
         this.syntaxMode = syntaxMode == null ? SyntaxMode.CANONICAL : syntaxMode;
         this.autoTypingMode = autoTypingMode == null ? AutoTypingMode.STRICT_STRING : autoTypingMode;
+        if (this.syntaxMode == SyntaxMode.CANONICAL && this.autoTypingMode != AutoTypingMode.STRICT_STRING) {
+            throw new IllegalArgumentException("XIR 1 does not support lexical auto-typing");
+        }
+        this.xir1 = this.syntaxMode == SyntaxMode.CANONICAL
+            ? new XirSaxEmitter(new Xir1Emitter(writer, XirProfile.DOCUMENT, this.format == OutputFormat.BEAUTIFIED)) : null;
     }
 
     @Override
@@ -108,7 +116,8 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     }
 
     @Override
-    public void startDocument() {
+    public void startDocument() throws SAXException {
+        if (xir1 != null) { xir1.startDocument(); return; }
         documentNodes.clear();
         stack.clear();
         pendingNamespaceDeclarations.clear();
@@ -116,8 +125,9 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
 
     @Override
     public void endDocument() throws SAXException {
+        if (xir1 != null) { xir1.endDocument(); return; }
         try {
-            if (syntaxMode == SyntaxMode.CANONICAL) {
+            if (syntaxMode == SyntaxMode.XIR0) {
                 writer.write(renderCanonicalDocument());
             } else {
                 for (int i = 0; i < documentNodes.size(); i++) {
@@ -135,7 +145,8 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     }
 
     @Override
-    public void startPrefixMapping(String prefix, String uri) {
+    public void startPrefixMapping(String prefix, String uri) throws SAXException {
+        if (xir1 != null) { xir1.startPrefixMapping(prefix, uri); return; }
         pendingNamespaceDeclarations.add(new NamespaceDecl(prefix == null ? "" : prefix, uri == null ? "" : uri));
     }
 
@@ -144,7 +155,8 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     }
 
     @Override
-    public void startElement(String uri, String localName, String qName, Attributes atts) {
+    public void startElement(String uri, String localName, String qName, Attributes atts) throws SAXException {
+        if (xir1 != null) { xir1.startElement(uri, localName, qName, atts); return; }
         NodeKind parentKind = stack.isEmpty() ? null : stack.peek().kind;
         String effectiveLocalName = normalizedLocalName(localName, qName);
         NodeKind kind = detectNodeKind(uri, localName, qName, atts, parentKind);
@@ -188,7 +200,8 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     }
 
     @Override
-    public void endElement(String uri, String localName, String qName) {
+    public void endElement(String uri, String localName, String qName) throws SAXException {
+        if (xir1 != null) { xir1.endElement(uri, localName, qName); return; }
         NodeFrame frame = stack.pop();
         if (stack.isEmpty()) {
             documentNodes.add(DocNode.node(frame));
@@ -198,7 +211,8 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     }
 
     @Override
-    public void characters(char[] ch, int start, int length) {
+    public void characters(char[] ch, int start, int length) throws SAXException {
+        if (xir1 != null) { xir1.characters(ch, start, length); return; }
         if (length == 0 || stack.isEmpty()) {
             return;
         }
@@ -210,11 +224,13 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     }
 
     @Override
-    public void ignorableWhitespace(char[] ch, int start, int length) {
+    public void ignorableWhitespace(char[] ch, int start, int length) throws SAXException {
+        if (xir1 != null) { xir1.ignorableWhitespace(ch, start, length); }
     }
 
     @Override
-    public void processingInstruction(String target, String data) {
+    public void processingInstruction(String target, String data) throws SAXException {
+        if (xir1 != null) { xir1.processingInstruction(target, data); return; }
         PiNode piNode = new PiNode(target, parsePiTokens(data));
         if (stack.isEmpty()) {
             documentNodes.add(DocNode.pi(piNode));
@@ -224,7 +240,8 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     }
 
     @Override
-    public void skippedEntity(String name) {
+    public void skippedEntity(String name) throws SAXException {
+        if (xir1 != null) { xir1.skippedEntity(name); }
     }
 
     @Override
@@ -252,7 +269,8 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     }
 
     @Override
-    public void comment(char[] ch, int start, int length) {
+    public void comment(char[] ch, int start, int length) throws SAXException {
+        if (xir1 != null) { xir1.comment(ch, start, length); return; }
         String text = new String(ch, start, length);
         if (stack.isEmpty()) {
             documentNodes.add(DocNode.comment(text));
@@ -320,7 +338,7 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     private String renderElementCompact(NodeFrame frame, int depth) {
         StringBuilder sb = new StringBuilder();
         sb.append('(').append(frame.name);
-        if (syntaxMode == SyntaxMode.CANONICAL) {
+        if (syntaxMode == SyntaxMode.XIR0) {
             Map<String, String> associative = buildAssociativeBlock(frame);
             if (!associative.isEmpty()) {
                 sb.append(' ').append(renderAssociativeBlockCompact(associative));
@@ -350,14 +368,14 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
 
         boolean hasChildren = !frame.children.isEmpty();
         boolean hasBlocks;
-        if (syntaxMode == SyntaxMode.CANONICAL) {
+        if (syntaxMode == SyntaxMode.XIR0) {
             hasBlocks = !buildAssociativeBlock(frame).isEmpty();
         } else {
             hasBlocks = !frame.attributes.isEmpty() || !frame.namespaceDeclarations.isEmpty();
         }
         boolean hasStructuredChildren = frame.children.stream().anyMatch(child -> child.node != null || child.comment != null || child.pi != null);
 
-        if (syntaxMode == SyntaxMode.CANONICAL) {
+        if (syntaxMode == SyntaxMode.XIR0) {
             Map<String, String> associative = buildAssociativeBlock(frame);
             if (!associative.isEmpty()) {
                 sb.append('\n').append(renderAssociativeBlockBeautified(associative, depth + 1));
@@ -664,14 +682,14 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     }
 
     private String renderComment(String value) {
-        String marker = syntaxMode == SyntaxMode.CANONICAL ? "!" : "#";
+        String marker = syntaxMode == SyntaxMode.XIR0 ? "!" : "#";
         return "(" + marker + " " + quote(value) + ")";
     }
 
     private String renderPi(PiNode pi) {
         StringBuilder sb = new StringBuilder();
         sb.append("(?").append(pi.target);
-        if (syntaxMode == SyntaxMode.CANONICAL) {
+        if (syntaxMode == SyntaxMode.XIR0) {
             if (!pi.tokens.isEmpty()) {
                 sb.append(" {");
                 for (int i = 0; i < pi.tokens.size(); i++) {
@@ -902,7 +920,7 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
     }
 
     private boolean shouldEmitDisambiguationBlock(NodeFrame frame) {
-        if (syntaxMode != SyntaxMode.CANONICAL) {
+        if (syntaxMode != SyntaxMode.XIR0) {
             return false;
         }
         if (!frame.attributes.isEmpty() || !frame.namespaceDeclarations.isEmpty()) {
