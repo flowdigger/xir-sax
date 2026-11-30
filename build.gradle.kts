@@ -11,7 +11,7 @@ plugins {
     id("org.flowdigger.maven-publish")
     id("org.owasp.dependencycheck") version "13.0.0"
     id("org.flowdigger.dependency-check")
-    id("com.github.spotbugs") version "6.5.13"
+    id("com.github.spotbugs") version "6.5.15"
 }
 
 group = "org.flowdigger"
