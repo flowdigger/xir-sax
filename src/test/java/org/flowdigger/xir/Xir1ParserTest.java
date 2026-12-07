@@ -29,10 +29,15 @@ public class Xir1ParserTest {
             });
     }
 
+    private List<String> textValues(String input) throws IOException {
+        return parse(input).stream().filter(event -> event.startsWith("text["))
+            .map(event -> event.substring(5, event.length() - 1)).toList();
+    }
+
     @Test
     public void parsesDocumentWithNamespacesAndMixedContent() throws Exception {
         List<String> events = parse("(?xir version=1) (! before) (p:root xmlns:p=urn:p id=A "
-            + "\" \" (p:child hello) (?pi \"x=1 y=2\")) (! after)");
+            + "\" \" (p:child hello) (?pi x=1 y=2)) (! after)");
         assertTrue(events.contains("namespace[p, urn:p]"));
         assertTrue(events.contains("attribute[XirName[namespaceUri=, localName=id, prefix=], A]"));
         assertTrue(events.contains("text[ ]"));
@@ -70,12 +75,75 @@ public class Xir1ParserTest {
     }
 
     @Test
+    public void preservesElementTextWhitespaceAndQuotedBoundaries() throws Exception {
+        assertEquals(List.of("text content data"), textValues("(root text content data)"));
+        assertEquals(List.of("text content data"), textValues("(root \"text content data\")"));
+        assertEquals("textcontentdata", String.join("", textValues("(root \"text\" \"content\" \"data\")")));
+        assertEquals("onetwo", String.join("", textValues("(root one \"two\")")));
+        assertEquals("onetwo", String.join("", textValues("(root \"one\" two)")));
+        assertEquals(parse("(root bare=c double=\"c\" single='c' apostrophe=don't)"),
+            parse("(root bare='c' double=c single=\"c\" apostrophe=don't)"));
+        assertEquals(parse("(?xdm) c"), parse("(?xdm) \"c\""));
+        assertEquals(parse("(?xdm) c"), parse("(?xdm) 'c'"));
+        assertEquals(List.of("two  spaces"), textValues("(root two  spaces)"));
+        assertEquals(List.of("end spaces  "), textValues("(root end spaces  )"));
+        assertEquals(List.of(" start space"), textValues("(root  start space)"));
+        assertEquals(List.of("one\ntwo\nthree"), textValues("(root one\ntwo\nthree)"));
+        assertEquals(List.of("one\ntwo\nthree"),
+            textValues("      (root one\n      two\n      three)"));
+        assertEquals(List.of("one\ntwo\n  three"),
+            textValues("    (root one\n    two\n      three)"));
+        assertEquals(List.of("one\ntwo"),
+            textValues("      (root\n      one\n      two)"));
+        assertEquals(List.of("one"),
+            textValues("      (root id=1\n      one)"));
+        assertEquals(List.of("one\r\ntwo"),
+            textValues("      (root\r\n      one\r\n      two)"));
+        assertEquals(List.of("line\n      spaces"),
+            textValues("      (root \"line\n      spaces\")"));
+        assertEquals(List.of("one(two)three"), textValues("(root one\\(two\\)three)"));
+        List<String> mixed = parse("(root one (bold two) three)");
+        assertTrue(mixed.contains("text[one ]"));
+        assertTrue(mixed.contains("text[ three]"));
+        assertEquals(List.of("one ", "two", " three"),
+            textValues("(root \"one \"(bold \"two\")\" three\")"));
+        assertEquals(List.of("one ", "two", " three"),
+            textValues("(root \"one \" (bold \"two\") \" three\")"));
+    }
+
+    @Test
+    public void parsesOpaqueCommentAndProcessingInstructionBodies() throws Exception {
+        List<String> events = parse("(?xdm) (!this is a comment) (! this is a comment) "
+            + "(!  leading) (!this is a \\(comment\\) ) (!this is a \"comment\") "
+            + "(?process) (?process a=b) (?process ab) (?process \\(ab\\)) "
+            + "(?process  leading) (?process \"quoted\" and spaces)");
+        assertTrue(events.contains("comment[this is a comment]"));
+        assertTrue(events.contains("comment[ leading]"));
+        assertTrue(events.contains("comment[this is a (comment) ]"));
+        assertTrue(events.contains("comment[this is a \"comment\"]"));
+        assertTrue(events.contains("processingInstruction[process, ]"));
+        assertTrue(events.contains("processingInstruction[process, a=b]"));
+        assertTrue(events.contains("processingInstruction[process, (ab)]"));
+        assertTrue(events.contains("processingInstruction[process,  leading]"));
+        assertTrue(events.contains("processingInstruction[process, \"quoted\" and spaces]"));
+    }
+
+    @Test
+    public void acceptsXmlNameProcessingInstructionTargets() throws Exception {
+        List<String> events = parse("(?xdm) (?:target) (?a:b:c)");
+        assertTrue(events.contains("processingInstruction[:target, ]"));
+        assertTrue(events.contains("processingInstruction[a:b:c, ]"));
+    }
+
+    @Test
     public void rejectsInvalidInputs() {
         for (String input : List.of("(root) (other)", "(p:root)", "(root a=1 a=2)",
             "(?xdm) {a=1 a=2}", "(root \"unterminated)", "(?xir version=2) (root)",
             "(root) (?xdm)", "(.)", "text", "(?xdm) {a=(?pi x)}",
             "(root xmlns:a=urn:x xmlns:b=urn:x a:id=1 b:id=2)",
-            "(root xmlns:xml=urn:invalid)", "(?xir version=1 version=1) (root)")) {
+            "(root xmlns:xml=urn:invalid)", "(?xir version=1 version=1) (root)",
+            "(?xdm) (! unescaped ( parenthesis)", "(?xdm) (?process unescaped ( parenthesis)",
+            "(?xdm) (?xml forbidden)")) {
             assertThrows(input, IOException.class, () -> parse(input));
         }
     }

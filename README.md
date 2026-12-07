@@ -52,6 +52,53 @@ org.flowdigger:xir-sax:<version>
   (m:title "XML"))
 ```
 
+Bare, single-quoted, and double-quoted scalars carry same string value:
+
+```xir
+(a value=c)
+(a value="c")
+(a value='c')
+```
+
+Bare element text preserves whitespace, including repeated spaces and line
+breaks. Quoted text preserves its contents exactly; whitespace outside quotes
+adjacent to quoted text is syntax:
+
+```xir
+(element two  spaces)
+(element end spaces  )
+(element  start space)
+(element one
+two
+three)
+(element one (bold two) three)
+(element "one " (bold "two") " three")
+```
+
+Text around a child form becomes text in the parent. Escaped parentheses are
+literal text:
+
+```xir
+(element one\(two\)three)
+```
+
+Indenting an element block does not change text: matching opening-line
+indentation is removed from continuation lines; additional relative indentation
+is retained. Quote leading whitespace that must remain exact.
+
+Comments and PI data are opaque character data. Escape parentheses and
+backslashes; quotes are ordinary body characters:
+
+```xir
+(!this is a \(comment\))
+(?process a=b)
+(?process \(parenthesized\))
+```
+
+XIR preserves comment data containing `--` or ending in `-`, and PI data
+containing `?>`. The SAX/XML adapter rejects these values because XML cannot
+represent them as comment or PI data; it does not rewrite them.
+
 Document Profile has an implicit document node. Use `(?xdm)` for a sequence:
 
 ```xir

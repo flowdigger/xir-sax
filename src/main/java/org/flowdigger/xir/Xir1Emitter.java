@@ -69,7 +69,10 @@ public final class Xir1Emitter implements XirReceiver {
             private int count;
             private final Map<String, String> namespaces = new TreeMap<>();
             private final List<Attribute> attributes = new ArrayList<>();
+            private final StringBuilder pendingText = new StringBuilder();
             private boolean startFlushed;
+            private boolean contentStarted;
+            private boolean pendingTextPresent;
             private Frame(Kind kind) { this.kind = kind; }
         }
         private final Writer writer;
@@ -86,7 +89,13 @@ public final class Xir1Emitter implements XirReceiver {
         private void item() throws IOException {
             Frame parent = stack.peek();
             if (parent == null) { throw new IOException("Missing sequence"); }
-            if (parent.kind == Kind.ELEMENT) { flushStart(parent); }
+            if (parent.kind == Kind.ELEMENT) {
+                flushStart(parent);
+                flushText(parent);
+                beginElementContent(parent);
+                parent.count++;
+                return;
+            }
             if (parent.kind == Kind.SEQUENCE) {
                 if (profile == XirProfile.DOCUMENT) {
                     throw new IOException("Document profile requires a document node");
@@ -112,6 +121,22 @@ public final class Xir1Emitter implements XirReceiver {
             parent.count++;
         }
 
+        private void beginElementContent(Frame frame) throws IOException {
+            if (!frame.contentStarted) {
+                writer.write(' ');
+                frame.contentStarted = true;
+            }
+        }
+
+        private void flushText(Frame frame) throws IOException {
+            if (!frame.pendingTextPresent) { return; }
+            flushStart(frame);
+            beginElementContent(frame);
+            writer.write(quoted(frame.pendingText.toString()));
+            frame.pendingText.setLength(0);
+            frame.pendingTextPresent = false;
+        }
+
         private void flushStart(Frame frame) throws IOException {
             if (frame.startFlushed) { return; }
             for (Map.Entry<String, String> binding : frame.namespaces.entrySet()) {
@@ -125,11 +150,19 @@ public final class Xir1Emitter implements XirReceiver {
         }
 
         private static String scalar(String value) {
-            if (!value.isEmpty() && value.chars().allMatch(ch -> !Character.isWhitespace(ch)
+            if (!value.isEmpty() && value.charAt(0) != '\'' && value.chars().allMatch(ch -> !Character.isWhitespace(ch)
                 && "(){}[]\"\\".indexOf(ch) < 0)) {
                 return value;
             }
             return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        }
+
+        private static String quoted(String value) {
+            return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        }
+
+        private static String nodeData(String value) {
+            return value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)");
         }
 
         @Override public void startSequence() throws IOException {
@@ -174,25 +207,26 @@ public final class Xir1Emitter implements XirReceiver {
             stack.peek().attributes.add(new Attribute(name, value));
         }
         @Override public void text(String value) throws IOException {
-            item();
-            // Text which looks like an association must remain text at the start of an element.
-            int equals = value.indexOf('=');
-            if (equals > 0 && XirNames.qualified(value.substring(0, equals))) {
-                writer.write("\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"");
-            } else {
-                writer.write(scalar(value));
-            }
+            stack.peek().pendingText.append(value);
+            stack.peek().pendingTextPresent = true;
         }
-        @Override public void endElement() throws IOException { flushStart(stack.pop()); writer.write(')'); }
+        @Override public void endElement() throws IOException {
+            Frame frame = stack.peek();
+            flushText(frame);
+            flushStart(frame);
+            stack.pop();
+            writer.write(')');
+        }
         @Override public void comment(String value) throws IOException {
             rejectNodeValue();
             item();
-            writer.write("(! " + scalar(value) + ")");
+            writer.write("(!" + (value.isEmpty() || !Character.isWhitespace(value.charAt(0)) ? "" : " ")
+                + nodeData(value) + ")");
         }
         @Override public void processingInstruction(String target, String data) throws IOException {
             rejectNodeValue();
             item();
-            writer.write("(?" + target + (data.isEmpty() ? "" : " " + scalar(data)) + ")");
+            writer.write("(?" + target + (data.isEmpty() ? "" : " " + nodeData(data)) + ")");
         }
         @Override public void atomic(String value) throws IOException { item(); writer.write(scalar(value)); }
         @Override public void startMap() throws IOException { item(); writer.write('{'); stack.push(new Frame(Kind.MAP)); }

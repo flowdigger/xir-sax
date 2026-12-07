@@ -81,6 +81,27 @@ public class Xir1SaxIntegrationTest {
     }
 
     @Test
+    public void saxAdapterRejectsCommentAndPiDataForbiddenByXml() throws Exception {
+        assertThrows(IOException.class, () -> emitDocumentNode(
+            out -> out.comment("contains--double-hyphen")));
+        assertThrows(IOException.class, () -> emitDocumentNode(out -> out.comment("ends-")));
+        assertThrows(IOException.class, () -> emitDocumentNode(
+            out -> out.processingInstruction("process", "contains?>terminator")));
+    }
+
+    private void emitDocumentNode(Event event) throws Exception {
+        XirReceiver out = new XirSaxReceiver(new DefaultHandler(), null);
+        out.startSequence();
+        out.startDocument();
+        event.emit(out);
+    }
+
+    @FunctionalInterface
+    private interface Event {
+        void emit(XirReceiver receiver) throws IOException;
+    }
+
+    @Test
     public void rejectsUnsupportedOrMalformedByteEncodings() {
         XirReader reader = new XirReader();
         InputSource unsupported = new InputSource(new ByteArrayInputStream(new byte[0]));
