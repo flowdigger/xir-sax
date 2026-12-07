@@ -31,6 +31,7 @@ public class Xir1EmitterTest {
     public void roundTripsDocumentAndXdmValues() throws Exception {
         for (String input : List.of("(root id=A \" \" (child x) (?pi \"x=1 y=2\"))",
             "(?xdm) {source=A targets=[B C]} (. (root))",
+            "(?xdm) (?process)",
             "(?xdm) (!a--b) (! tail-) (?process ?>) (!  leading) (?process  leading) "
                 + "(!a\\(b\\)c\\\\d) (?process x\\(y\\)z\\\\)")) {
             StringWriter output = new StringWriter();

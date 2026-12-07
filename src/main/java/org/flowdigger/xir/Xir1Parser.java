@@ -237,13 +237,17 @@ public final class Xir1Parser {
             }
 
             if (next == ')') {
-                if (!whitespace.isEmpty() && !previousQuoted) {
-                    out.text(input.dedent(whitespace, openingIndent, startsAtLineStart));
-                }
-                input.next();
                 if (!emitted) {
                     emitStart(name, scope, bindings, attributes);
+                    emitted = true;
                 }
+                if (!whitespace.isEmpty() && !previousQuoted) {
+                    String text = input.dedent(whitespace, openingIndent, startsAtLineStart);
+                    if (!text.isEmpty()) {
+                        out.text(text);
+                    }
+                }
+                input.next();
                 out.endElement();
                 return;
             }
