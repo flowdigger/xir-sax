@@ -99,7 +99,7 @@ public final class Xir1Parser {
             return "";
         }
         input.next();
-        return input.head();
+        return input.constructHead();
     }
 
     private void declaration() throws IOException {
@@ -132,14 +132,14 @@ public final class Xir1Parser {
 
     private void construct(String head, Map<String, String> scope, boolean xdm) throws IOException {
         if (head.equals("!")) {
-            out.comment(inlineValue());
+            out.comment(input.commentData());
         } else if (head.startsWith("?")) {
             String target = head.substring(1);
-            if (target.equals("xir") || target.equals("xdm") || !validName(target)
+            if (target.equals("xir") || target.equals("xdm") || !XirNames.xmlName(target)
                 || target.equalsIgnoreCase("xml")) {
                 throw input.error("Invalid or misplaced processing instruction");
             }
-            out.processingInstruction(target, inlineValue());
+            out.processingInstruction(target, input.processingInstructionData());
         } else if (head.equals(".")) {
             if (!xdm) {
                 throw input.error("Explicit document node requires XDM profile");
@@ -153,7 +153,7 @@ public final class Xir1Parser {
                     break;
                 }
                 input.expect('(');
-                String child = input.head();
+                String child = input.constructHead();
                 if (!child.equals("!") && !child.startsWith("?")) {
                     if (child.equals(".") || ++roots > 1) {
                         throw input.error("Document node requires exactly one element");
@@ -170,78 +170,118 @@ public final class Xir1Parser {
         }
     }
 
-    private String inlineValue() throws IOException {
-        if (input.peek() == ')') {
-            input.next();
-            return "";
-        }
-        input.requireSpace();
-        input.skipSpace();
-        String value = input.peek() == ')' ? "" : input.scalar();
-        input.skipSpace();
-        input.expect(')');
-        return value;
-    }
-
     private void element(String name, Map<String, String> parentScope) throws IOException {
         if (!validName(name)) {
             throw input.error("Invalid element name: " + name);
         }
+        String openingIndent = input.lastOpeningIndent();
         Map<String, String> scope = new HashMap<>(parentScope);
         List<Association> attributes = new ArrayList<>();
         List<Association> bindings = new ArrayList<>();
         Set<String> declared = new HashSet<>();
         boolean emitted = false;
+        boolean contentStarted = false;
+        boolean previousQuoted = false;
         while (true) {
-            boolean whitespace = input.skipSpace();
+            String whitespace = input.readWhitespace();
+            boolean startsAtLineStart = false;
             int next = input.peek();
             if (next == -1) {
                 throw input.error("Unclosed element");
             }
+            if (!contentStarted && next != ')' && !whitespace.isEmpty()
+                    && input.elementAssociationAhead()) {
+                Head token = input.elementToken();
+                String field = token.value();
+                if (!validName(field)) {
+                    throw input.error("Invalid association name: " + field);
+                }
+                String value = input.scalar();
+                if (field.equals("xmlns") || field.startsWith("xmlns:")) {
+                    String prefix = field.equals("xmlns") ? "" : field.substring(6);
+                    if (!declared.add(prefix) || prefix.equals("xmlns")
+                        || (prefix.equals("xml") != value.equals(XML_URI))
+                        || value.equals(XMLNS_URI) || (!prefix.isEmpty() && value.isEmpty())) {
+                        throw input.error("Invalid namespace binding: " + field);
+                    }
+                    scope.put(prefix, value);
+                    bindings.add(new Association(prefix, value));
+                } else {
+                    attributes.add(new Association(field, value));
+                }
+                continue;
+            }
+
+            if (!contentStarted && next == ')') {
+                int separatorLength = headerSeparatorLength(whitespace);
+                if (whitespace.length() > separatorLength) {
+                    contentStarted = true;
+                    startsAtLineStart = isLineBreak(whitespace.charAt(0));
+                    whitespace = whitespace.substring(separatorLength);
+                } else {
+                    input.next();
+                    if (!emitted) {
+                        emitStart(name, scope, bindings, attributes);
+                    }
+                    out.endElement();
+                    return;
+                }
+            } else if (!contentStarted) {
+                if (whitespace.isEmpty()) {
+                    throw input.error("Element parts must be separated by whitespace");
+                }
+                contentStarted = true;
+                int separatorLength = headerSeparatorLength(whitespace);
+                startsAtLineStart = isLineBreak(whitespace.charAt(0));
+                whitespace = whitespace.substring(separatorLength);
+            }
+
             if (next == ')') {
-                input.next();
                 if (!emitted) {
                     emitStart(name, scope, bindings, attributes);
+                    emitted = true;
                 }
+                if (!whitespace.isEmpty() && !previousQuoted) {
+                    String text = input.dedent(whitespace, openingIndent, startsAtLineStart);
+                    if (!text.isEmpty()) {
+                        out.text(text);
+                    }
+                }
+                input.next();
                 out.endElement();
                 return;
-            }
-            if (!whitespace) {
-                throw input.error("Element parts must be separated by whitespace");
-            }
-            if (!emitted && next != '(' && next != '{' && next != '[' && next != '"') {
-                Head token = input.elementToken();
-                if (token.association()) {
-                    String field = token.value();
-                    if (!validName(field)) {
-                        throw input.error("Invalid association name: " + field);
-                    }
-                    String value = input.scalar();
-                    if (field.equals("xmlns") || field.startsWith("xmlns:")) {
-                        String prefix = field.equals("xmlns") ? "" : field.substring(6);
-                        if (!declared.add(prefix) || prefix.equals("xmlns")
-                            || (prefix.equals("xml") != value.equals(XML_URI))
-                            || value.equals(XMLNS_URI) || (!prefix.isEmpty() && value.isEmpty())) {
-                            throw input.error("Invalid namespace binding: " + field);
-                        }
-                        scope.put(prefix, value);
-                        bindings.add(new Association(prefix, value));
-                    } else {
-                        attributes.add(new Association(field, value));
-                    }
-                    continue;
-                }
-                emitStart(name, scope, bindings, attributes);
-                emitted = true;
-                out.text(token.value());
-                continue;
             }
             if (!emitted) {
                 emitStart(name, scope, bindings, attributes);
                 emitted = true;
             }
-            value(true, scope);
+            if (next == '"' || next == '\'') {
+                out.text(input.scalar());
+                previousQuoted = true;
+            } else if (next == '(' || next == '{' || next == '[') {
+                if (!whitespace.isEmpty() && !previousQuoted) {
+                    out.text(input.dedent(whitespace, openingIndent, startsAtLineStart));
+                }
+                value(true, scope);
+                previousQuoted = false;
+            } else {
+                String text = previousQuoted ? ""
+                    : input.dedent(whitespace, openingIndent, startsAtLineStart);
+                text += input.elementText(openingIndent);
+                if (!text.isEmpty()) {
+                    out.text(text);
+                }
+                previousQuoted = false;
+            }
         }
+    }
+
+    private static int headerSeparatorLength(String whitespace) {
+        return whitespace.startsWith("\r\n") ? 2 : 1;
+    }
+
+    private static boolean isLineBreak(char ch) {
+        return ch == '\r' || ch == '\n';
     }
 
     private void emitStart(String name, Map<String, String> scope, List<Association> bindings,
@@ -280,7 +320,7 @@ public final class Xir1Parser {
         switch (input.peek()) {
             case '(' -> {
                 input.next();
-                String head = input.head();
+                String head = input.constructHead();
                 if (!text && (head.startsWith("?") || head.equals("!") || head.equals("."))) {
                     throw input.error("Map and array values require an element, map, array or scalar");
                 }
@@ -346,33 +386,65 @@ public final class Xir1Parser {
     private static final class Cursor {
         private final Reader reader;
         private final String systemId;
-        private int lookahead = -2;
+        private final List<Integer> lookahead = new ArrayList<>();
+        private int lookaheadPosition;
         private int line = 1;
         private int column = 1;
         private boolean previousCarriageReturn;
+        private final StringBuilder lineIndent = new StringBuilder();
+        private boolean lineContainsOnlyWhitespace = true;
+        private String lastOpeningIndent = "";
 
         private Cursor(Reader reader, String systemId) { this.reader = reader; this.systemId = systemId; }
         private int peek() throws IOException {
-            if (lookahead == -2) { lookahead = reader.read(); }
-            return lookahead;
+            return peek(0);
+        }
+        private int peek(int distance) throws IOException {
+            int position = lookaheadPosition + distance;
+            while (lookahead.size() <= position) {
+                int next = lookahead.isEmpty() || lookahead.get(lookahead.size() - 1) != -1
+                    ? reader.read() : -1;
+                lookahead.add(next);
+            }
+            return lookahead.get(position);
         }
         private int next() throws IOException {
             int value = peek();
-            lookahead = -2;
+            lookaheadPosition++;
+            if (lookaheadPosition == lookahead.size()) {
+                lookahead.clear();
+                lookaheadPosition = 0;
+            } else if (lookaheadPosition >= 1024 && lookaheadPosition * 2 >= lookahead.size()) {
+                lookahead.subList(0, lookaheadPosition).clear();
+                lookaheadPosition = 0;
+            }
+            if (value == '(') {
+                lastOpeningIndent = lineContainsOnlyWhitespace ? lineIndent.toString() : "";
+            }
             if (value == '\r') {
                 line++;
                 column = 1;
                 previousCarriageReturn = true;
+                lineIndent.setLength(0);
+                lineContainsOnlyWhitespace = true;
             } else if (value == '\n') {
                 if (!previousCarriageReturn) { line++; }
                 column = 1;
                 previousCarriageReturn = false;
+                lineIndent.setLength(0);
+                lineContainsOnlyWhitespace = true;
             } else if (value != -1) {
                 column++;
                 previousCarriageReturn = false;
+                if (lineContainsOnlyWhitespace && Character.isWhitespace(value)) {
+                    lineIndent.append((char) value);
+                } else {
+                    lineContainsOnlyWhitespace = false;
+                }
             }
             return value;
         }
+        private String lastOpeningIndent() { return lastOpeningIndent; }
         private XirException error(String message) {
             return new XirException(message, new XirLocation(systemId, line, column));
         }
@@ -385,8 +457,86 @@ public final class Xir1Parser {
             while (peek() != -1 && Character.isWhitespace(peek())) { seen = true; next(); }
             return seen;
         }
+        private String readWhitespace() throws IOException {
+            StringBuilder result = new StringBuilder();
+            while (peek() != -1 && Character.isWhitespace(peek())) {
+                result.append((char) next());
+            }
+            return result.toString();
+        }
+        private boolean elementAssociationAhead() throws IOException {
+            StringBuilder name = new StringBuilder();
+            for (int distance = 0; ; distance++) {
+                int ch = peek(distance);
+                if (ch == '=') { return validName(name.toString()); }
+                if (ch == -1 || Character.isWhitespace(ch) || "(){}[]\"'".indexOf(ch) >= 0
+                        || ch == '\\') {
+                    return false;
+                }
+                name.append((char) ch);
+            }
+        }
+        private String elementText(String openingIndent) throws IOException {
+            StringBuilder value = new StringBuilder();
+            while (true) {
+                if (atLineStart() && !openingIndent.isEmpty() && startsWith(openingIndent)) {
+                    for (int i = 0; i < openingIndent.length(); i++) { next(); }
+                    continue;
+                }
+                int ch = peek();
+                if (ch == -1 || ch == ')' || ch == '(' || ch == '{' || ch == '[') {
+                    break;
+                }
+                if (ch == '"' || ch == '\'' && (value.isEmpty()
+                        || Character.isWhitespace(value.charAt(value.length() - 1)))) {
+                    while (!value.isEmpty() && Character.isWhitespace(value.charAt(value.length() - 1))) {
+                        value.setLength(value.length() - 1);
+                    }
+                    break;
+                }
+                next();
+                if (ch == '\\') {
+                    if (peek() == -1) { throw error("Trailing escape"); }
+                    value.append((char) next());
+                } else {
+                    value.append((char) ch);
+                }
+            }
+            return value.toString();
+        }
+        private boolean atLineStart() {
+            return lineContainsOnlyWhitespace && lineIndent.isEmpty();
+        }
+        private boolean startsWith(String value) throws IOException {
+            for (int i = 0; i < value.length(); i++) {
+                if (peek(i) != value.charAt(i)) { return false; }
+            }
+            return true;
+        }
+        private String dedent(String value, String openingIndent, boolean startsAtLineStart) {
+            if (openingIndent.isEmpty()) { return value; }
+            StringBuilder result = new StringBuilder(value.length());
+            boolean lineStart = startsAtLineStart;
+            for (int i = 0; i < value.length();) {
+                if (lineStart && value.startsWith(openingIndent, i)) {
+                    i += openingIndent.length();
+                }
+                if (i == value.length()) { break; }
+                char ch = value.charAt(i++);
+                result.append(ch);
+                lineStart = ch == '\r' || ch == '\n';
+            }
+            return result.toString();
+        }
         private void requireSpace() throws IOException {
             if (!skipSpace()) { throw error("Expected whitespace"); }
+        }
+        private String constructHead() throws IOException {
+            if (peek() == '!') {
+                next();
+                return "!";
+            }
+            return head();
         }
         private String head() throws IOException {
             StringBuilder result = new StringBuilder();
@@ -425,9 +575,10 @@ public final class Xir1Parser {
         }
         private String scalar() throws IOException {
             StringBuilder value = new StringBuilder();
-            if (peek() == '"') {
+            int quote = peek();
+            if (quote == '"' || quote == '\'') {
                 next();
-                while (peek() != '"') {
+                while (peek() != quote) {
                     if (peek() == -1) { throw error("Unterminated quoted string"); }
                     int ch = next();
                     if (ch == '\\') {
@@ -449,6 +600,41 @@ public final class Xir1Parser {
             }
             if (value.isEmpty()) { throw error("Expected scalar"); }
             return value.toString();
+        }
+        private String commentData() throws IOException {
+            if (peek() == ')') {
+                next();
+                return "";
+            }
+            if (Character.isWhitespace(peek())) { next(); }
+            return characterData("comment");
+        }
+        private String processingInstructionData() throws IOException {
+            if (peek() == ')') {
+                next();
+                return "";
+            }
+            if (!Character.isWhitespace(peek())) { throw error("Expected whitespace before PI data"); }
+            next();
+            return characterData("processing instruction");
+        }
+        private String characterData(String kind) throws IOException {
+            StringBuilder value = new StringBuilder();
+            while (true) {
+                int ch = peek();
+                if (ch == -1) { throw error("Unclosed " + kind); }
+                if (ch == ')') {
+                    next();
+                    return value.toString();
+                }
+                if (ch == '(') { throw error("Unescaped '(' in " + kind + " data"); }
+                next();
+                if (ch == '\\') {
+                    if (peek() == -1) { throw error("Trailing escape in " + kind + " data"); }
+                    ch = next();
+                }
+                value.append((char) ch);
+            }
         }
     }
 }

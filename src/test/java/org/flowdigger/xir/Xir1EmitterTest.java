@@ -30,7 +30,10 @@ public class Xir1EmitterTest {
     @Test
     public void roundTripsDocumentAndXdmValues() throws Exception {
         for (String input : List.of("(root id=A \" \" (child x) (?pi \"x=1 y=2\"))",
-            "(?xdm) {source=A targets=[B C]} (. (root))")) {
+            "(?xdm) {source=A targets=[B C]} (. (root))",
+            "(?xdm) (?process)",
+            "(?xdm) (!a--b) (! tail-) (?process ?>) (!  leading) (?process  leading) "
+                + "(!a\\(b\\)c\\\\d) (?process x\\(y\\)z\\\\)")) {
             StringWriter output = new StringWriter();
             XirProfile profile = input.startsWith("(?xdm)") ? XirProfile.XDM : XirProfile.DOCUMENT;
             new Xir1Parser().parse(new StringReader(input), new Xir1Emitter(output, profile));
@@ -84,7 +87,7 @@ public class Xir1EmitterTest {
 
     @Test
     public void roundTripsTrickyStringValues() throws Exception {
-        List<String> values = List.of("", " ", "a=b", "https://x/y?a=1&b=2", "\\n",
+        List<String> values = List.of("", " ", "a=b", "https://x/y?a=1&b=2", "\\n", "'leading", "don't",
             "a\\b", "a)b", "x[y]", "a\"b", "line1\nline2", "é", "a:b");
         for (String value : values) {
             StringWriter writer = new StringWriter();
@@ -101,5 +104,48 @@ public class Xir1EmitterTest {
             assertTrue(value, parsed.contains("text[" + value + "]"));
             assertTrue(value, parsed.contains("attribute[XirName[namespaceUri=, localName=value, prefix=], " + value + "]"));
         }
+    }
+
+    @Test
+    public void roundTripsWhitespacePreservingElementText() throws Exception {
+        List<String> inputs = List.of(
+            "(root two  spaces)",
+            "(root end spaces  )",
+            "(root  start space)",
+            "(root one\ntwo\nthree)",
+            "      (root one\n      two\n      three)",
+            "      (root\n      one\n      two)",
+            "      (root id=1\n      one)",
+            "(root one (bold two) three)",
+            "(root one\\(two\\)three)",
+            "(root \"one \" (bold \"two\") \" three\")",
+            "(root \"one \"(bold \"two\")\" three\")"
+        );
+        for (boolean beautified : List.of(false, true)) {
+            for (String input : inputs) {
+                StringWriter output = new StringWriter();
+                new Xir1Parser().parse(new StringReader(input),
+                    new Xir1Emitter(output, XirProfile.DOCUMENT, beautified));
+                assertEquals(input, events(input), events(output.toString()));
+                if (input.equals("(root one (bold two) three)")) {
+                    assertEquals("(root \"one \"(bold \"two\")\" three\")", output.toString());
+                }
+            }
+        }
+    }
+
+    @Test
+    public void coalescesAdjacentTextCallbacksWithoutAddingSpaces() throws Exception {
+        StringWriter writer = new StringWriter();
+        XirReceiver out = new Xir1Emitter(writer, XirProfile.DOCUMENT);
+        out.startSequence();
+        out.startDocument();
+        out.startElement(new XirName("", "root", ""));
+        out.text("one");
+        out.text("two");
+        out.endElement();
+        out.endDocument();
+        out.endSequence();
+        assertEquals("(root \"onetwo\")", writer.toString());
     }
 }

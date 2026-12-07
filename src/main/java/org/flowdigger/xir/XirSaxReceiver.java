@@ -138,6 +138,9 @@ public final class XirSaxReceiver implements XirReceiver {
         }
         @Override public void comment(String value) throws IOException {
             if (!document) { throw unsupported(); }
+            if (value.contains("--") || value.endsWith("-") || !isXmlCharacterData(value)) {
+                throw new IOException("Comment data cannot be represented in XML");
+            }
             flush();
             if (lexical != null) {
                 char[] chars = value.toCharArray();
@@ -146,8 +149,16 @@ public final class XirSaxReceiver implements XirReceiver {
         }
         @Override public void processingInstruction(String target, String data) throws IOException {
             if (!document) { throw unsupported(); }
+            if (data.contains("?>") || !isXmlCharacterData(data)) {
+                throw new IOException("Processing-instruction data cannot be represented in XML");
+            }
             flush();
             call(() -> handler.processingInstruction(target, data));
+        }
+        private static boolean isXmlCharacterData(String value) {
+            return value.codePoints().allMatch(ch -> ch == 0x9 || ch == 0xA || ch == 0xD
+                || (ch >= 0x20 && ch <= 0xD7FF) || (ch >= 0xE000 && ch <= 0xFFFD)
+                || (ch >= 0x10000 && ch <= 0x10FFFF));
         }
         @Override public void atomic(String value) throws IOException { throw unsupported(); }
         @Override public void startMap() throws IOException { throw unsupported(); }

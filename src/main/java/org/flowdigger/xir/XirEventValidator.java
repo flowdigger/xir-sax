@@ -219,7 +219,7 @@ public final class XirEventValidator implements XirReceiver {
     @Override public void processingInstruction(String target, String data) throws IOException {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(data, "data");
-        if (!XirNames.qualified(target) || target.equalsIgnoreCase("xml")
+        if (!XirNames.xmlName(target) || target.equalsIgnoreCase("xml")
             || target.equals("xir") || target.equals("xdm")) {
             throw error("invalid or reserved processing instruction target");
         }
