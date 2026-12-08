@@ -30,7 +30,11 @@ final class DocumentConverter {
     private DocumentConverter() { }
 
     static void convert(XirCli.Options options) throws Exception {
-        Path temporary = Files.createTempFile(options.output().getParent(), ".xir-sax-", ".tmp");
+        Path parent = options.output().getParent();
+        if (parent == null) {
+            throw new IllegalArgumentException("Output must be a file, not a filesystem root");
+        }
+        Path temporary = Files.createTempFile(parent, ".xir-sax-", ".tmp");
         try {
             TransformerFactory factory = transformerFactory();
             if (options.xmlInput()) {

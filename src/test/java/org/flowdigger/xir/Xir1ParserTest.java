@@ -126,6 +126,14 @@ public class Xir1ParserTest {
     }
 
     @Test
+    public void astModeIgnoresCarriageReturnIndentation() throws Exception {
+        List<String> events = new ArrayList<>();
+        new Xir1Parser(true).parse(new StringReader("(root\r  (child \"value\")\r)"), receiver(events));
+        assertEquals(List.of("text[value]"),
+            events.stream().filter(event -> event.startsWith("text[")).toList());
+    }
+
+    @Test
     public void parsesOpaqueCommentAndProcessingInstructionBodies() throws Exception {
         List<String> events = parse("(?xdm) (!) (!this is a comment) (! this is a comment) "
             + "(!  leading) (!this is a \\(comment\\) ) (!this is a \"comment\") "

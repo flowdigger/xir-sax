@@ -41,6 +41,8 @@ public class XirCliTest {
             new String[] {"xml-to-xir", "--input"},
             new String[] {"xml-to-xir", "--input", "--output"},
             new String[] {"xml-to-xir", "--input", "a"},
+            new String[] {"xml-to-xir", "--input", "", "--output", "b"},
+            new String[] {"xml-to-xir", "--input", "a", "--output", ""},
             new String[] {"xml-to-xir", "--input", "a", "--output", "b", "--format", "wrong"},
             new String[] {"xml-to-xir", "--input", "a", "--input", "b"},
             new String[] {"xir-to-xml", "--input", "a", "--output", "b", "--strip-xml-indentation"},
@@ -92,6 +94,13 @@ public class XirCliTest {
         Files.createLink(alias, input);
         assertEquals(1, run("xml-to-xir", "--input", input.toString(), "--output", alias.toString()));
         assertTrue(err.toString(StandardCharsets.UTF_8).contains("different files"));
+        assertEquals(1, run("xml-to-xir", "--input", input.resolveSibling("missing.xml").toString(),
+            "--output", output.toString()));
+        assertTrue(err.toString(StandardCharsets.UTF_8).contains("Cannot check input and output"));
+        assertEquals("original", Files.readString(output));
+        Path root = input.getRoot();
+        assertEquals(1, run("xml-to-xir", "--input", input.toString(), "--output", root.toString()));
+        assertTrue(err.toString(StandardCharsets.UTF_8).contains("filesystem root"));
     }
 
     @Test
@@ -130,5 +139,21 @@ public class XirCliTest {
         String secondLog = new String(toXml.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(secondLog, 0, toXml.waitFor());
         assertTrue(Files.readString(result).contains("<t>Café &amp; XIR</t>"));
+    }
+
+    @Test
+    public void mainRunsConversionAndPreservesCdataAndSpaceDefaults() throws Exception {
+        Path input = temporary.newFile("source.xml").toPath();
+        Path xir = temporary.getRoot().toPath().resolve("output.xir");
+        Path result = temporary.getRoot().toPath().resolve("output.xml");
+        Files.writeString(input, "<r xml:space=\"preserve\"><x xml:space=\"default\">"
+            + " <a/> </x><y><![CDATA[ ]]><b/></y></r>");
+        XirCli.main(new String[] { "xml-to-xir", "--input", input.toString(), "--output", xir.toString(),
+            "--strip-xml-indentation", "--ast-format", "--format", "beautified" });
+        assertEquals(0, run("xir-to-xml", "--input", xir.toString(), "--output", result.toString(),
+            "--ast-format", "--format", "beautified"));
+        String xml = Files.readString(result);
+        assertTrue(xml.contains("<y> <b/></y>"));
+        assertTrue(xml.contains("xml:space=\"default\">\n"));
     }
 }
