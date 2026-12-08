@@ -29,6 +29,12 @@ java {
     withJavadocJar()
 }
 
+tasks.jar {
+    manifest {
+        attributes["Main-Class"] = "org.flowdigger.xir.cli.XirCli"
+    }
+}
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
     add("spotbugsPlugins", "com.h3xstream.findsecbugs:findsecbugs-plugin:1.14.0")
@@ -75,6 +81,8 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.named<Test>("test") {
+    dependsOn(tasks.jar)
+    systemProperty("cliJar", tasks.jar.flatMap { it.archiveFile }.get().asFile.absolutePath)
     inputs.files(fileTree("examples") {
         exclude("**/build/**", "**/.gradle/**")
     })

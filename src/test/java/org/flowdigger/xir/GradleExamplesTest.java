@@ -3,21 +3,20 @@ package org.flowdigger.xir;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.flowdigger.xir.cli.XirCli;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
 
-import javax.tools.ToolProvider;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMResult;
 import javax.xml.transform.sax.SAXSource;
 import java.io.StringReader;
-import java.lang.reflect.InvocationTargetException;
-import java.net.URL;
-import java.net.URLClassLoader;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,7 +26,6 @@ import java.util.TreeMap;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class GradleExamplesTest {
@@ -40,8 +38,8 @@ public class GradleExamplesTest {
             Path project = Path.of("examples", name);
             boolean toXir = name.startsWith("xml-");
             Path output = temporary.newFolder(name).toPath().resolve(toXir ? "output.xir" : "output.xml");
-            try (URLClassLoader loader = compile(project)) {
-                convert(loader, project.resolve(toXir ? "input.xml" : "input.xir"), output);
+            {
+                assertEquals(0, convert(name, project.resolve(toXir ? "input.xml" : "input.xir"), output));
                 String result = Files.readString(output, StandardCharsets.UTF_8);
                 String expected = Files.readString(project.resolve(toXir ? "expected.xir" : "expected.xml"),
                     StandardCharsets.UTF_8).stripTrailing();
@@ -64,14 +62,14 @@ public class GradleExamplesTest {
                 }
                 Path invalid = output.resolveSibling(toXir ? "bad.xml" : "bad.xir");
                 Files.writeString(invalid, toXir ? "<root>" : "(root", StandardCharsets.UTF_8);
-                assertThrows(InvocationTargetException.class, () -> convert(loader, invalid, output));
+                assertEquals(1, convert(name, invalid, output));
                 if (toXir) {
                     Files.writeString(invalid, "<!DOCTYPE r [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><r>&x;</r>",
                         StandardCharsets.UTF_8);
-                    assertThrows(InvocationTargetException.class, () -> convert(loader, invalid, output));
+                    assertEquals(1, convert(name, invalid, output));
                 } else {
                     Files.writeString(invalid, "(?xdm) [A B]", StandardCharsets.UTF_8);
-                    assertThrows(InvocationTargetException.class, () -> convert(loader, invalid, output));
+                    assertEquals(1, convert(name, invalid, output));
                 }
             }
         }
@@ -90,8 +88,8 @@ public class GradleExamplesTest {
             Path input = dir.resolve("input");
             Path output = dir.resolve("output");
             Files.writeString(input, toXir ? xml : xir, StandardCharsets.UTF_8);
-            try (URLClassLoader loader = compile(Path.of("examples", name))) {
-                convert(loader, input, output);
+            {
+                assertEquals(0, convert(name, input, output));
                 String result = Files.readString(output, StandardCharsets.UTF_8);
                 Document doc = toXir ? parseXir(result) : parseXml(result);
                 assertEquals(name, " ", doc.getElementsByTagName("a").item(0).getTextContent());
@@ -102,18 +100,16 @@ public class GradleExamplesTest {
         }
     }
 
-    private URLClassLoader compile(Path project) throws Exception {
-        Path classes = temporary.newFolder().toPath();
-        String library = Path.of(XirReader.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
-        int result = ToolProvider.getSystemJavaCompiler().run(null, null, null, "-classpath", library,
-            "-d", classes.toString(), project.resolve("src/main/java/example/Convert.java").toString());
-        assertEquals("Failed to compile " + project, 0, result);
-        return new URLClassLoader(new URL[] { classes.toUri().toURL() }, XirReader.class.getClassLoader());
-    }
-
-    private void convert(ClassLoader loader, Path input, Path output) throws Exception {
-        loader.loadClass("example.Convert").getMethod("main", String[].class)
-            .invoke(null, (Object) new String[] { input.toString(), output.toString() });
+    private int convert(String name, Path input, Path output) {
+        List<String> args = new ArrayList<>(List.of(name.startsWith("xml-") ? "xml-to-xir" : "xir-to-xml",
+            "--input", input.toString(), "--output", output.toString(), "--format",
+            name.contains("beautified") ? "beautified" : "compact", "--ast-format"));
+        if (name.startsWith("xml-")) {
+            args.add("--strip-xml-indentation");
+        }
+        try (PrintStream outputStream = new PrintStream(new ByteArrayOutputStream())) {
+            return XirCli.run(args.toArray(String[]::new), outputStream, outputStream);
+        }
     }
 
     private Document parseXir(String input) throws Exception {

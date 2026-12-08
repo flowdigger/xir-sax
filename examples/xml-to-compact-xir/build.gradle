@@ -5,7 +5,7 @@ plugins {
 repositories { mavenCentral() }
 dependencies { implementation 'org.flowdigger:xir-sax:1.1.1' }
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
-application { mainClass = 'example.Convert' }
+application { mainClass = 'org.flowdigger.xir.cli.XirCli' }
 
 tasks.register('convert', JavaExec) {
     group = 'application'
@@ -16,5 +16,7 @@ tasks.register('convert', JavaExec) {
     def output = layout.buildDirectory.file('output.xir')
     inputs.file(input)
     outputs.file(output)
-    args input.asFile, output.get().asFile
+    doFirst { output.get().asFile.parentFile.mkdirs() }
+    args 'xml-to-xir', '--input', input.asFile, '--output', output.get().asFile,
+            '--format', 'compact', '--ast-format', '--strip-xml-indentation'
 }

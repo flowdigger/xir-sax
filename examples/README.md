@@ -1,6 +1,7 @@
 # Gradle conversion examples
 
-Each directory is an independent Gradle application:
+Each directory is an independent Gradle application invoking the shared
+`org.flowdigger.xir.cli.XirCli` entry point:
 
 | Project | Input | Output |
 | --- | --- | --- |
@@ -20,9 +21,9 @@ Replace the project name to run another example. Output goes to the project's
 the sample result. Each directory can also be copied independently and run with
 Gradle 9.5+ using `gradle convert`. Builds use `org.flowdigger:xir-sax:1.1.1`
 from Maven Central when available; inside this checkout, an included build
-substitutes the local library. A standalone copy requires that version to be
-published and available. Before publication, point a standalone copy to an
-`xir-sax` checkout instead:
+substitutes the local library. A standalone copy requires a published version
+containing the CLI; update the dependency version if necessary. Before
+publication, point a standalone copy to an `xir-sax` checkout instead:
 
 ```sh
 gradle -PxirSaxBuild=/path/to/xir-sax convert
@@ -30,14 +31,14 @@ gradle -PxirSaxBuild=/path/to/xir-sax convert
 
 The local `xir-sax` build also needs its sibling `flowdigger-gradle` checkout.
 
-XML examples remove whitespace-only text between child elements only when
+XML examples pass `--strip-xml-indentation` to remove whitespace-only text between child elements only when
 the parent has no other text and `xml:space="preserve"` is not in effect.
 They retain whitespace-only leaves and mixed content. Without a schema, even
 whitespace between child elements may be meaningful; use a schema-aware
 policy or preserve all whitespace if this convention does not fit the input.
 External DTDs and entities are disabled.
 
-XIR examples use the opt-in AST formatting mode: line-break indentation
+All examples pass `--ast-format`: line-break indentation
 between structural items is ignored, while significant whitespace must be
 quoted. Default XIR parsing preserves that whitespace instead. XIR-to-XML
 accepts a single XML-compatible document, not arbitrary XDM maps or arrays.

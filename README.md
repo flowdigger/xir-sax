@@ -167,10 +167,43 @@ format. XIR 1 does not infer scalar types from lexical values.
 - Comments reach SAX consumers when a `LexicalHandler` is supplied. XML entity
   spelling and CDATA boundaries are not preserved.
 
-## Run tests
+## Command-line conversion
 
-See [Gradle conversion examples](examples/README.md) for standalone XML-to-XIR
-and XIR-to-XML projects in compact and beautified formats.
+Build the executable library JAR with `./gradlew jar`, then run:
+
+```bash
+java -jar build/libs/xir-sax-1.1.1.jar xml-to-xir \
+  --input input.xml --output output.xir --format compact
+java -jar build/libs/xir-sax-1.1.1.jar xml-to-xir \
+  --input input.xml --output formatted.xir --format beautified \
+  --ast-format --strip-xml-indentation
+java -jar build/libs/xir-sax-1.1.1.jar xir-to-xml \
+  --input formatted.xir --output output.xml --format beautified --ast-format
+```
+
+Run `java -jar build/libs/xir-sax-1.1.1.jar --help` for syntax. `--input` and
+`--output` are required; `--format` accepts `compact` (default) or `beautified`.
+Output is UTF-8. Input and output must be different files; failed conversions
+leave any existing output unchanged.
+
+Whitespace is preserved by default. `--strip-xml-indentation` opts XML input
+into removing whitespace-only text from element-only content, except under
+`xml:space="preserve"`. Without a schema this whitespace can be meaningful.
+`--ast-format` selects AST-style XIR output or AST-mode XIR input, which treats
+structural indentation as syntax. Beautified XIR output requires this flag;
+read it with the flag as well. Significant whitespace in AST XIR must be quoted.
+XML beautification adds indentation to text-free elements, but leaves mixed
+content and `xml:space="preserve"` unchanged. XML beautification therefore adds
+whitespace text nodes. Compact output may still contain significant line breaks.
+
+The CLI converts single XML-compatible documents, not arbitrary XDM maps or
+sequences. External XML entities and DTDs are disabled. Entity spelling and
+CDATA boundaries are not preserved.
+
+See [Gradle conversion examples](examples/README.md) for all four directions
+and output formats.
+
+## Run tests
 
 ```bash
 ./gradlew test
