@@ -1,0 +1,20 @@
+plugins {
+    id 'application'
+}
+
+repositories { mavenCentral() }
+dependencies { implementation 'org.flowdigger:xir-sax:1.1.1' }
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+application { mainClass = 'example.Convert' }
+
+tasks.register('convert', JavaExec) {
+    group = 'application'
+    description = 'Convert beautified XIR to beautified XML.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    def input = layout.projectDirectory.file('input.xir')
+    def output = layout.buildDirectory.file('output.xml')
+    inputs.file(input)
+    outputs.file(output)
+    args input.asFile, output.get().asFile
+}

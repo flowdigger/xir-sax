@@ -169,6 +169,9 @@ format. XIR 1 does not infer scalar types from lexical values.
 
 ## Run tests
 
+See [Gradle conversion examples](examples/README.md) for standalone XML-to-XIR
+and XIR-to-XML projects in compact and beautified formats.
+
 ```bash
 ./gradlew test
 ```

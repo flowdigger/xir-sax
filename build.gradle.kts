@@ -75,6 +75,9 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.named<Test>("test") {
+    inputs.files(fileTree("examples") {
+        exclude("**/build/**", "**/.gradle/**")
+    })
     finalizedBy(tasks.named("jacocoTestReport"))
 }
 

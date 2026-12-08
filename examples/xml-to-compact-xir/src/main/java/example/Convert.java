@@ -1,0 +1,72 @@
+package example;
+
+import org.flowdigger.xir.Xir1Emitter;
+import org.flowdigger.xir.XirProfile;
+import org.flowdigger.xir.XirSaxEmitter;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.xml.sax.InputSource;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.sax.SAXResult;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public final class Convert {
+    public static void main(String[] args) throws Exception {
+        Path input = Path.of(args[0]);
+        Path output = Path.of(args[1]);
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        factory.setXIncludeAware(false);
+        var document = factory.newDocumentBuilder().parse(new InputSource(input.toUri().toString()));
+        removeIndentation(document.getDocumentElement(), false);
+
+        Files.createDirectories(output.toAbsolutePath().getParent());
+        try (Writer writer = Files.newBufferedWriter(output, StandardCharsets.UTF_8)) {
+            XirSaxEmitter handler = new XirSaxEmitter(new Xir1Emitter(writer, XirProfile.DOCUMENT, false, true));
+            SAXResult result = new SAXResult(handler);
+            result.setLexicalHandler(handler);
+            TransformerFactory transformers = TransformerFactory.newInstance();
+            transformers.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            transformers.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            transformers.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+            transformers.newTransformer().transform(new DOMSource(document), result);
+        }
+    }
+
+    private static void removeIndentation(Element element, boolean preserve) {
+        String space = element.getAttributeNS(XMLConstants.XML_NS_URI, "space");
+        boolean keep = "preserve".equals(space) || (preserve && !"default".equals(space));
+        boolean hasElement = false;
+        boolean hasText = false;
+        for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) {
+            hasElement |= node.getNodeType() == Node.ELEMENT_NODE;
+            hasText |= node.getNodeType() == Node.CDATA_SECTION_NODE
+                    || (node.getNodeType() == Node.TEXT_NODE && !isXmlWhitespace(node.getNodeValue()));
+        }
+        for (Node node = element.getFirstChild(); node != null;) {
+            Node next = node.getNextSibling();
+            if (!keep && hasElement && !hasText && node.getNodeType() == Node.TEXT_NODE
+                    && isXmlWhitespace(node.getNodeValue())) {
+                element.removeChild(node);
+            } else if (node instanceof Element child) {
+                removeIndentation(child, keep);
+            }
+            node = next;
+        }
+    }
+
+    private static boolean isXmlWhitespace(String value) {
+        return value.chars().allMatch(ch -> ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n');
+    }
+}
