@@ -15,7 +15,7 @@ plugins {
 }
 
 group = "org.flowdigger"
-version = "1.1.0"
+version = "1.1.1"
 
 repositories {
     mavenCentral()
@@ -27,6 +27,12 @@ java {
     }
     withSourcesJar()
     withJavadocJar()
+}
+
+tasks.jar {
+    manifest {
+        attributes["Main-Class"] = "org.flowdigger.xir.cli.XirCli"
+    }
 }
 
 dependencies {
@@ -75,6 +81,11 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.named<Test>("test") {
+    dependsOn(tasks.jar)
+    systemProperty("cliJar", tasks.jar.flatMap { it.archiveFile }.get().asFile.absolutePath)
+    inputs.files(fileTree("examples") {
+        exclude("**/build/**", "**/.gradle/**")
+    })
     finalizedBy(tasks.named("jacocoTestReport"))
 }
 

@@ -22,9 +22,16 @@ public final class Xir1Parser {
 
     private Cursor input;
     private XirReceiver out;
+    private final boolean astFormatting;
 
     /** Creates an incremental XIR 1 parser. */
-    public Xir1Parser() { }
+    public Xir1Parser() { this(false); }
+
+    /**
+     * Creates a parser with optional AST structural indentation handling.
+     * @param astFormatting whether line breaks between structural items are formatting
+     */
+    public Xir1Parser(boolean astFormatting) { this.astFormatting = astFormatting; }
 
     /**
      * Parses a single serialization, delivering one outer sequence to the receiver.
@@ -184,6 +191,8 @@ public final class Xir1Parser {
         boolean previousQuoted = false;
         while (true) {
             String whitespace = input.readWhitespace();
+            boolean structuralWhitespace = astFormatting && (whitespace.indexOf('\n') >= 0
+                || whitespace.indexOf('\r') >= 0);
             boolean startsAtLineStart = false;
             int next = input.peek();
             if (next == -1) {
@@ -236,6 +245,9 @@ public final class Xir1Parser {
                 whitespace = whitespace.substring(separatorLength);
             }
 
+            if (structuralWhitespace && (next == ')' || next == '(' || next == '{' || next == '[')) {
+                whitespace = "";
+            }
             if (next == ')') {
                 if (!emitted) {
                     emitStart(name, scope, bindings, attributes);

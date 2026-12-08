@@ -1,0 +1,12 @@
+(catalog xmlns:b=urn:books
+  (!Example book)
+  (?source curated)
+  (b:book id=b1
+    (b:title "Café & XIR")
+    (b:empty " ")
+    (b:description "Read "
+      (b:em this)
+      " carefully."
+    )
+  )
+)

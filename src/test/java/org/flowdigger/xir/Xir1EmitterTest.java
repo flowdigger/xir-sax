@@ -17,14 +17,46 @@ import static org.junit.Assert.assertTrue;
 
 public class Xir1EmitterTest {
     private List<String> events(String input) throws Exception {
+        return events(input, false);
+    }
+
+    private List<String> events(String input, boolean astFormatting) throws Exception {
         List<String> events = new ArrayList<>();
         XirReceiver receiver = (XirReceiver) Proxy.newProxyInstance(XirReceiver.class.getClassLoader(),
             new Class<?>[] { XirReceiver.class }, (proxy, method, args) -> {
                 events.add(method.getName() + (args == null ? "" : Arrays.toString(args)));
                 return null;
             });
-        new Xir1Parser().parse(new StringReader(input), receiver);
+        new Xir1Parser(astFormatting).parse(new StringReader(input), receiver);
         return events;
+    }
+
+    @Test
+    public void astFormattingRoundTripsStructuralAndSignificantText() throws Exception {
+        List<String> inputs = List.of(
+            "(ast (r name=parameter (t type=ID v_start)(t type=IN IN)))",
+            "(root (empty \"\")(space \" \")(newline \"line1\nline2\")(cr \"a\rb\")"
+                + "(equals \"a=b\")(paren \"(\")(quote \"\\\"\")(slash \"\\\\\")(unicode \"é\"))",
+            "(root \"before \"(child text)\" after\")",
+            "(root (child) {a=one} [A B] (! hi) (?p data))"
+        );
+        for (boolean beautified : List.of(false, true)) {
+            for (String input : inputs) {
+                StringWriter output = new StringWriter();
+                new Xir1Parser().parse(new StringReader(input),
+                    new Xir1Emitter(output, XirProfile.DOCUMENT, beautified, true));
+                assertEquals(input, events(input), events(output.toString(), true));
+                if (!beautified && !input.contains("\n") && !input.contains("\r")) {
+                    assertFalse(output.toString().contains("\n"));
+                }
+            }
+        }
+        StringWriter output = new StringWriter();
+        new Xir1Parser().parse(new StringReader(inputs.get(0)),
+            new Xir1Emitter(output, XirProfile.DOCUMENT, true, true));
+        assertEquals("(ast\n  (r name=parameter\n    (t type=ID v_start)\n    (t type=IN IN)\n  )\n)",
+            output.toString());
+        assertFalse(events(output.toString()).equals(events(output.toString(), true)));
     }
 
     @Test

@@ -1,0 +1,7 @@
+rootProject.name = 'xir-to-compact-xml'
+def localBuild = providers.gradleProperty('xirSaxBuild').orNull
+if (localBuild != null) {
+    includeBuild(localBuild)
+} else if (file('../../src/main/java/org/flowdigger/xir/Xir1Emitter.java').isFile()) {
+    includeBuild('../..')
+}

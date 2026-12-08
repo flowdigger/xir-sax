@@ -33,8 +33,21 @@ public final class Xir1Emitter implements XirReceiver {
      * @param beautified whether to put element content on indented lines
      */
     public Xir1Emitter(Writer writer, XirProfile profile, boolean beautified) {
+        this(writer, profile, beautified, false);
+    }
+
+    /**
+     * Creates an emitter with optional AST-oriented structural formatting.
+     * AST formatting requires the corresponding parser mode to ignore indentation.
+     * @param writer output destination
+     * @param profile document or XDM sequence output
+     * @param beautified whether to indent structural content
+     * @param astFormatting whether to use AST-oriented formatting
+     */
+    public Xir1Emitter(Writer writer, XirProfile profile, boolean beautified, boolean astFormatting) {
         validator = new XirEventValidator(new Sink(
-            Objects.requireNonNull(writer, "writer"), Objects.requireNonNull(profile, "profile"), beautified));
+            Objects.requireNonNull(writer, "writer"), Objects.requireNonNull(profile, "profile"), beautified,
+            astFormatting));
     }
 
     @Override public void startSequence() throws IOException { validator.startSequence(); }
@@ -78,12 +91,14 @@ public final class Xir1Emitter implements XirReceiver {
         private final Writer writer;
         private final XirProfile profile;
         private final boolean beautified;
+        private final boolean astFormatting;
         private final Deque<Frame> stack = new ArrayDeque<>();
 
-        private Sink(Writer writer, XirProfile profile, boolean beautified) {
+        private Sink(Writer writer, XirProfile profile, boolean beautified, boolean astFormatting) {
             this.writer = writer;
             this.profile = profile;
             this.beautified = beautified;
+            this.astFormatting = astFormatting;
         }
 
         private void item() throws IOException {
@@ -91,8 +106,13 @@ public final class Xir1Emitter implements XirReceiver {
             if (parent == null) { throw new IOException("Missing sequence"); }
             if (parent.kind == Kind.ELEMENT) {
                 flushStart(parent);
-                flushText(parent);
-                beginElementContent(parent);
+                flushText(parent, false);
+                if (astFormatting && beautified) {
+                    parent.contentStarted = true;
+                    writer.write("\n" + "  ".repeat((int) stack.stream().filter(f -> f.kind == Kind.ELEMENT).count()));
+                } else {
+                    beginElementContent(parent);
+                }
                 parent.count++;
                 return;
             }
@@ -128,13 +148,19 @@ public final class Xir1Emitter implements XirReceiver {
             }
         }
 
-        private void flushText(Frame frame) throws IOException {
+        private void flushText(Frame frame, boolean leaf) throws IOException {
             if (!frame.pendingTextPresent) { return; }
             flushStart(frame);
             beginElementContent(frame);
-            writer.write(quoted(frame.pendingText.toString()));
+            String value = frame.pendingText.toString();
+            writer.write(astFormatting && leaf && frame.count == 0 && bareText(value) ? value : quoted(value));
             frame.pendingText.setLength(0);
             frame.pendingTextPresent = false;
+        }
+
+        private static boolean bareText(String value) {
+            return !value.isEmpty() && value.chars().allMatch(ch -> !Character.isWhitespace(ch)
+                && "(){}[]\"'\\=".indexOf(ch) < 0);
         }
 
         private void flushStart(Frame frame) throws IOException {
@@ -212,9 +238,12 @@ public final class Xir1Emitter implements XirReceiver {
         }
         @Override public void endElement() throws IOException {
             Frame frame = stack.peek();
-            flushText(frame);
+            flushText(frame, true);
             flushStart(frame);
             stack.pop();
+            if (astFormatting && beautified && frame.count > 0) {
+                writer.write("\n" + "  ".repeat((int) stack.stream().filter(f -> f.kind == Kind.ELEMENT).count()));
+            }
             writer.write(')');
         }
         @Override public void comment(String value) throws IOException {
