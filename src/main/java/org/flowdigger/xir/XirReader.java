@@ -54,8 +54,17 @@ public final class XirReader implements XMLReader {
      * @param mode XIR 1 or XIR 0 syntax
      */
     public XirReader(XirParser.SyntaxMode mode) {
+        this(mode, false);
+    }
+
+    /**
+     * Creates a reader with optional XIR 1 AST indentation handling.
+     * @param mode XIR syntax mode
+     * @param astFormatting whether structural indentation is ignored
+     */
+    public XirReader(XirParser.SyntaxMode mode, boolean astFormatting) {
         this.mode = mode;
-        parser = new XirParser(mode);
+        parser = new XirParser(mode, astFormatting);
     }
 
     @Override

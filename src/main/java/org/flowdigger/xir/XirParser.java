@@ -28,6 +28,7 @@ public final class XirParser {
     }
 
     private final SyntaxMode syntaxMode;
+    private final boolean astFormatting;
     static final String INTERNAL_XDM_URI = "urn:org.flowdigger.xml:xdm";
     static final String INTERNAL_XDM_PREFIX = "xdm";
     private static final String XDM_MAP_HEAD = "xdm:map";
@@ -55,7 +56,20 @@ public final class XirParser {
      * @param syntaxMode XIR 1 or XIR 0 syntax
      */
     public XirParser(SyntaxMode syntaxMode) {
+        this(syntaxMode, false);
+    }
+
+    /**
+     * Creates a parser with optional XIR 1 AST indentation handling.
+     * @param syntaxMode XIR 1 or XIR 0 syntax
+     * @param astFormatting whether structural indentation is ignored
+     */
+    public XirParser(SyntaxMode syntaxMode, boolean astFormatting) {
         this.syntaxMode = java.util.Objects.requireNonNull(syntaxMode, "syntaxMode");
+        if (astFormatting && syntaxMode != SyntaxMode.XIR1) {
+            throw new IllegalArgumentException("AST formatting requires XIR 1");
+        }
+        this.astFormatting = astFormatting;
     }
 
     /**
@@ -87,7 +101,7 @@ public final class XirParser {
     void parse(Reader reader, ContentHandler handler, LexicalHandler lexical, String systemId) throws IOException, SAXException {
         if (syntaxMode == SyntaxMode.XIR1) {
             try {
-                new Xir1Parser().parse(reader, new XirSaxReceiver(handler, lexical), systemId);
+                new Xir1Parser(astFormatting).parse(reader, new XirSaxReceiver(handler, lexical), systemId);
             } catch (IOException e) {
                 if (e.getCause() instanceof SAXException saxException) {
                     throw saxException;

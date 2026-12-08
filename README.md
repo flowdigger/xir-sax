@@ -86,6 +86,17 @@ Indenting an element block does not change text: matching opening-line
 indentation is removed from continuation lines; additional relative indentation
 is retained. Quote leading whitespace that must remain exact.
 
+For AST-oriented output, `new Xir1Emitter(writer, XirProfile.DOCUMENT, true,
+true)` indents structural nodes and emits safe leaf text without quotes.
+Consume this output with `new Xir1Parser(true)`,
+`new XirParser(XirParser.SyntaxMode.XIR1, true)`, or
+`new XirReader(XirParser.SyntaxMode.XIR1, true)`. This opt-in mode treats
+line-break whitespace before structural items and closing parentheses as
+formatting; quote significant whitespace. Default parsers remain lossless and
+preserve that whitespace as text. The emitter quotes significant text and
+syntax-bearing values. With beautification disabled, structural line breaks are
+omitted, but literal text may still contain line breaks.
+
 Comments and PI data are opaque character data. Escape parentheses and
 backslashes; quotes are ordinary body characters:
 

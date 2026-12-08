@@ -116,6 +116,16 @@ public class Xir1ParserTest {
     }
 
     @Test
+    public void astModeIgnoresStructuralIndentationButPreservesQuotedWhitespace() throws Exception {
+        String input = "(root\n  (child \" \")\n  (child \"line1\nline2\")\n)";
+        List<String> events = new ArrayList<>();
+        new Xir1Parser(true).parse(new StringReader(input), receiver(events));
+        assertEquals(List.of("text[ ]", "text[line1\nline2]"),
+            events.stream().filter(event -> event.startsWith("text[")).toList());
+        assertFalse(parse(input).equals(events));
+    }
+
+    @Test
     public void parsesOpaqueCommentAndProcessingInstructionBodies() throws Exception {
         List<String> events = parse("(?xdm) (!) (!this is a comment) (! this is a comment) "
             + "(!  leading) (!this is a \\(comment\\) ) (!this is a \"comment\") "

@@ -32,6 +32,20 @@ public class Xir1SaxIntegrationTest {
     }
 
     @Test
+    public void readerCanOptIntoAstIndentation() throws Exception {
+        List<String> text = new ArrayList<>();
+        XirReader reader = new XirReader(XirParser.SyntaxMode.XIR1, true);
+        reader.setContentHandler(new DefaultHandler() {
+            @Override public void characters(char[] ch, int start, int length) {
+                text.add(new String(ch, start, length));
+            }
+        });
+        reader.parse(new InputSource(new StringReader("(root\n  (child \" \")\n)")));
+        assertEquals(List.of(" "), text);
+        assertThrows(IllegalArgumentException.class, () -> new XirReader(XirParser.SyntaxMode.XIR0, true));
+    }
+
+    @Test
     public void saxRoundTripPreservesWhitespaceAndPiData() throws Exception {
         String xml = "<?xml version=\"1.0\"?><r xmlns:p=\"urn:p\"> before <p:c id=\"A\"/> after <?pi a=\"b\"?></r>";
         SAXParserFactory factory = SAXParserFactory.newInstance();
