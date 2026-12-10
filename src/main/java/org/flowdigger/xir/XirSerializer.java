@@ -100,6 +100,24 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
      * @param autoTypingMode autotyping mode for fn:string lexical values
      */
     public XirSerializer(Writer writer, OutputFormat format, SyntaxMode syntaxMode, AutoTypingMode autoTypingMode) {
+        this(writer, format, syntaxMode, autoTypingMode, false);
+    }
+
+    /**
+     * Creates a serializer with optional structural indentation.
+     *
+     * <p>Structural indentation adds whitespace to element content as seen by
+     * a standard XIR reader. Use it only when the consumer can safely ignore
+     * that whitespace.</p>
+     *
+     * @param writer destination writer
+     * @param format rendering mode
+     * @param syntaxMode syntax compatibility mode
+     * @param autoTypingMode autotyping mode for fn:string lexical values
+     * @param structuralIndentation whether to indent structural content in XIR 1
+     */
+    public XirSerializer(Writer writer, OutputFormat format, SyntaxMode syntaxMode,
+                         AutoTypingMode autoTypingMode, boolean structuralIndentation) {
         this.writer = writer;
         this.format = format == null ? OutputFormat.COMPACT : format;
         this.syntaxMode = syntaxMode == null ? SyntaxMode.CANONICAL : syntaxMode;
@@ -107,8 +125,12 @@ public final class XirSerializer implements ContentHandler, LexicalHandler {
         if (this.syntaxMode == SyntaxMode.CANONICAL && this.autoTypingMode != AutoTypingMode.STRICT_STRING) {
             throw new IllegalArgumentException("XIR 1 does not support lexical auto-typing");
         }
+        if (structuralIndentation && this.syntaxMode != SyntaxMode.CANONICAL) {
+            throw new IllegalArgumentException("Structural indentation requires XIR 1");
+        }
         this.xir1 = this.syntaxMode == SyntaxMode.CANONICAL
-            ? new XirSaxEmitter(new Xir1Emitter(writer, XirProfile.DOCUMENT, this.format == OutputFormat.BEAUTIFIED)) : null;
+            ? new XirSaxEmitter(new Xir1Emitter(writer, XirProfile.DOCUMENT,
+                this.format == OutputFormat.BEAUTIFIED, structuralIndentation)) : null;
     }
 
     @Override
