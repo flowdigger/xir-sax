@@ -97,6 +97,12 @@ preserve that whitespace as text. The emitter quotes significant text and
 syntax-bearing values. With beautification disabled, structural line breaks are
 omitted, but literal text may still contain line breaks.
 
+`XirSerializer` also accepts an explicit `structuralIndentation` argument in its
+five-argument constructor. This enables structural indentation when the format is
+`BEAUTIFIED`. A standard reader sees the added indentation as text; use this
+option only when the consumer can safely ignore it. The existing constructors do
+not enable structural indentation.
+
 Comments and PI data are opaque character data. Escape parentheses and
 backslashes; quotes are ordinary body characters:
 
