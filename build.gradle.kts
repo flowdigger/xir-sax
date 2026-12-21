@@ -9,7 +9,7 @@ plugins {
     jacoco
     `maven-publish`
     id("org.flowdigger.maven-publish")
-    id("org.owasp.dependencycheck") version "13.0.0"
+    id("org.owasp.dependencycheck") version "13.1.0"
     id("org.flowdigger.dependency-check")
     id("com.github.spotbugs") version "6.5.15"
 }
